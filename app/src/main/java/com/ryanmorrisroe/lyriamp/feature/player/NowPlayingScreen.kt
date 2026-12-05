@@ -279,7 +279,7 @@ fun NowPlayingScreen(
                 IconButton(
                     onClick = {
                         if (player == null) connectionViewModel.sendPlayerCommand(LmsPlayerCommand.Previous)
-                        else player.seekToPreviousMediaItem()
+                        else player.seekToPrevious()
                     },
                     modifier = Modifier.semantics { contentDescription = "Previous" }
                 ) {
@@ -310,7 +310,7 @@ fun NowPlayingScreen(
                 IconButton(
                     onClick = {
                         if (player == null) connectionViewModel.sendPlayerCommand(LmsPlayerCommand.Next)
-                        else player.seekToNextMediaItem()
+                        else player.seekToNext()
                     },
                     modifier = Modifier.semantics { contentDescription = "Next" }
                 ) {

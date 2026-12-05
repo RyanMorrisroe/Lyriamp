@@ -1833,7 +1833,7 @@ private fun PlayerStrip(
                 IconButton(
                     onClick = {
                         if (mediaPlayer == null) onCommand(LmsPlayerCommand.Previous)
-                        else mediaPlayer.seekToPreviousMediaItem()
+                        else mediaPlayer.seekToPrevious()
                     },
                     enabled = controlsEnabled,
                     modifier = Modifier
@@ -1876,7 +1876,7 @@ private fun PlayerStrip(
                 IconButton(
                     onClick = {
                         if (mediaPlayer == null) onCommand(LmsPlayerCommand.Next)
-                        else mediaPlayer.seekToNextMediaItem()
+                        else mediaPlayer.seekToNext()
                     },
                     enabled = controlsEnabled,
                     modifier = Modifier
