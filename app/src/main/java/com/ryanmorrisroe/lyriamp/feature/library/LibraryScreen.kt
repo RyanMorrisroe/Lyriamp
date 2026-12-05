@@ -57,7 +57,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -401,7 +401,7 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(contentPadding)
         ) {
-            ScrollableTabRow(
+            SecondaryScrollableTabRow(
                 selectedTabIndex = visibleTabs.indexOf(state.selectedTab).coerceAtLeast(0),
                 modifier = Modifier.fillMaxWidth().testTag("library-tabs"),
                 edgePadding = 16.dp,
