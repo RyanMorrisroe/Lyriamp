@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
             app.playerRemoteGateway,
             app.activePlayerStore,
             app.savedServerRepository,
-            app.playerGroupRepository
+            app.playerGroupRepository,
+            app.playbackTransferCoordinator
         )
     }
 
@@ -111,7 +112,8 @@ class MainActivity : ComponentActivity() {
                     displayPreferencesViewModel = displayPreferencesViewModel,
                     homeViewModel = homeViewModel,
                     mediaPlayer = player,
-                    lastSessionRepository = (application as LyriampApplication).lastSessionRepository
+                    lastSessionRepository = (application as LyriampApplication).lastSessionRepository,
+                    journeyCoordinator = (application as LyriampApplication).journeyCoordinator
                 )
             }
         }

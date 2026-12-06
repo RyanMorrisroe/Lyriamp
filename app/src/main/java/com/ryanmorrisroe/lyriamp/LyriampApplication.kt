@@ -5,6 +5,8 @@ import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayerStore
+import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackTransferCoordinator
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
 import com.ryanmorrisroe.lyriamp.data.lms.LmsConnectionGateway
 import com.ryanmorrisroe.lyriamp.data.lms.LmsJsonRpcClient
 import com.ryanmorrisroe.lyriamp.data.lms.LmsLibraryGateway
@@ -15,6 +17,7 @@ import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreSavedServerRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreLastSessionRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreDisplayPreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStorePlayerGroupRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreJourneyRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.HomePreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreHomePreferencesRepository
@@ -55,6 +58,21 @@ class LyriampApplication : Application() {
     }
     val playerGroupRepository: PlayerGroupRepository by lazy {
         DataStorePlayerGroupRepository(applicationContext.savedServerDataStore)
+    }
+    val journeyRepository by lazy {
+        DataStoreJourneyRepository(applicationContext.savedServerDataStore)
+    }
+    val playbackTransferCoordinator by lazy {
+        LmsPlaybackTransferCoordinator(playerRemoteGateway)
+    }
+    val journeyCoordinator by lazy {
+        JourneyCoordinator(
+            journeyRepository,
+            playerGroupRepository,
+            playerDirectory,
+            playbackTransferCoordinator,
+            activePlayerStore
+        )
     }
     val displayPreferencesRepository: DisplayPreferencesRepository by lazy {
         DataStoreDisplayPreferencesRepository(applicationContext.displayPreferencesDataStore)

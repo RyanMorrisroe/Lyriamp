@@ -36,7 +36,8 @@ data class LastSessionSnapshot(
     val scrollAnchor: LastSessionScrollAnchor? = null,
     val activeTab: String? = null,
     val lastVisitedTab: String? = null,
-    val tabs: Map<String, LastSessionTabSnapshot> = emptyMap()
+    val tabs: Map<String, LastSessionTabSnapshot> = emptyMap(),
+    val selectedGroupId: String? = null
 )
 
 data class LastSessionTabSnapshot(
@@ -78,6 +79,7 @@ class DataStoreLastSessionRepository(
         put("version", VERSION)
         put("serverProfileId", snapshot.serverProfileId)
         put("playerId", snapshot.playerId)
+        snapshot.selectedGroupId?.let { put("selectedGroupId", it) }
         put("selectedPlayerIds", buildJsonArray {
             snapshot.selectedPlayerIds.forEach { add(JsonPrimitive(it)) }
         })
@@ -121,7 +123,8 @@ class DataStoreLastSessionRepository(
 
     private fun decode(serialized: String): LastSessionSnapshot? = runCatching {
         val root = Json.parseToJsonElement(serialized).jsonObject
-        require(root.int("version") == VERSION)
+        val version = requireNotNull(root.int("version"))
+        require(version in MIN_SUPPORTED_VERSION..VERSION)
         val serverProfileId = requireNotNull(root.string("serverProfileId"))
         val playerId = requireNotNull(root.string("playerId"))
         val locations = decodeLocations(root["locations"]!!.jsonArray)
@@ -136,6 +139,7 @@ class DataStoreLastSessionRepository(
         LastSessionSnapshot(
             serverProfileId = serverProfileId,
             playerId = playerId,
+            selectedGroupId = root.string("selectedGroupId"),
             selectedPlayerIds = root["selectedPlayerIds"]?.jsonArray?.map { element ->
                 requireNotNull(element.jsonPrimitive.contentOrNull)
             }.orEmpty(),
@@ -183,7 +187,8 @@ class DataStoreLastSessionRepository(
         this[key]?.jsonPrimitive?.intOrNull
 
     private companion object {
-        const val VERSION = 1
+        const val MIN_SUPPORTED_VERSION = 1
+        const val VERSION = 2
         val LAST_SESSION = stringPreferencesKey("last_session_snapshot")
     }
 }

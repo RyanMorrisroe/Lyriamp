@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyriamp — journeys UX concepts</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #101015;
+      color: #f7f4f4;
+      --muted: #aaa4ad;
+      --line: #39343d;
+      --accent: #e6b487;
+      --accent-strong: #f2c99e;
+      --screen: #19171c;
+      --panel: #242127;
+      --green: #8fc19b;
+      --blue: #a9c7dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% 0, #44352d36, transparent 40%),
+        #101015;
+    }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+    .page { max-width: 1450px; margin: auto; padding: 28px 30px 64px; }
+    .eyebrow { color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 7px 0 8px; font-size: clamp(30px, 3.5vw, 46px); letter-spacing: -.05em; }
+    .intro { max-width: 850px; margin: 0; color: #aca8b1; font-size: 13px; line-height: 1.6; }
+    .note { display: inline-flex; align-items: center; gap: 8px; margin-top: 13px; padding: 8px 11px; border: 1px solid #39343a; border-radius: 9px; color: #c9c2c3; font-size: 10px; }
+    .note::before { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
+    .model {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 22px 0 29px;
+    }
+    .model-item { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border: 1px solid #39343d; border-radius: 12px; background: #19171cbb; }
+    .model-number { display: grid; width: 27px; height: 27px; flex: 0 0 27px; place-items: center; border: 1px solid #655044; border-radius: 8px; color: var(--accent); font-size: 11px; font-weight: 800; }
+    .model-copy strong { display: block; font-size: 11px; }
+    .model-copy small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+    .concepts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
+    .concept { min-width: 0; }
+    .concept-label { display: flex; align-items: baseline; gap: 9px; margin: 0 0 7px; }
+    .concept-label span { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+    .concept-label h2 { margin: 0; font-size: 18px; letter-spacing: -.035em; }
+    .description { min-height: 54px; margin: 0 0 13px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .phone {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      height: 770px;
+      margin: 0 auto;
+      overflow: hidden;
+      border: 1px solid #514951;
+      border-radius: 32px;
+      background: var(--screen);
+      box-shadow: 0 22px 60px #0008, inset 0 0 0 4px #211e24;
+    }
+    .status { display: flex; height: 40px; justify-content: space-between; align-items: end; padding: 0 22px 7px; font-size: 10px; font-weight: 700; }
+    .status-icons { color: #e8ddd7; letter-spacing: 3px; }
+    .screen { height: calc(100% - 40px); overflow-y: auto; padding: 0 17px 18px; scrollbar-width: none; }
+    .screen::-webkit-scrollbar { display: none; }
+    .top { display: flex; height: 46px; align-items: center; justify-content: space-between; }
+    .screen-title { display: flex; align-items: center; gap: 8px; color: #e9e1e3; font-size: 12px; font-weight: 750; }
+    .back { color: var(--accent); font-size: 21px; line-height: 1; }
+    .room-pill { max-width: 170px; overflow: hidden; padding: 6px 9px; border: 1px solid #554944; border-radius: 999px; background: #282220; color: #f0dfd3; font-size: 8px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .room-pill::before { display: inline-block; width: 5px; height: 5px; margin: 0 5px 1px 0; border-radius: 50%; background: var(--green); content: ""; }
+    .art {
+      position: relative;
+      width: min(100%, 220px);
+      aspect-ratio: 1;
+      overflow: hidden;
+      margin: 7px auto 13px;
+      border-radius: 18px;
+      background:
+        radial-gradient(ellipse at 68% 30%, #e8bf9a 0 9%, transparent 9.5%),
+        radial-gradient(ellipse at 64% 38%, #b07768 0 21%, transparent 21.5%),
+        linear-gradient(145deg, #d7a47a 0 25%, #945e5b 26% 48%, #423c4a 49% 70%, #222b35 100%);
+      box-shadow: 0 14px 30px #0006;
+    }
+    .art::after { position: absolute; inset: 12%; border: 1px solid #ffffff3d; content: ""; transform: rotate(-8deg); }
+    .art-label { position: absolute; right: 9%; bottom: 10%; left: 9%; color: #fff9; font-family: Georgia, serif; font-size: 9px; letter-spacing: .18em; text-align: center; }
+    .metadata { text-align: center; }
+    .track-title { margin: 0; font-size: 19px; font-weight: 750; letter-spacing: -.04em; }
+    .track-artist { margin-top: 4px; color: #d0c4c6; font-size: 11px; }
+    .track-album { margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .timeline { margin-top: 14px; }
+    .timeline-track { height: 4px; overflow: hidden; border-radius: 9px; background: #514a52; }
+    .timeline-track span { display: block; width: 38%; height: 100%; border-radius: inherit; background: var(--accent); }
+    .times { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 8px; font-variant-numeric: tabular-nums; }
+    .transport { display: flex; align-items: center; justify-content: center; gap: 25px; margin-top: 9px; }
+    .transport button { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #f4ece9; font-size: 18px; }
+    .transport .play { width: 49px; height: 49px; background: var(--accent-strong); color: #211b1c; font-size: 20px; }
+    .card { padding: 12px; border: 1px solid #3e3740; border-radius: 14px; background: var(--panel); }
+    .journey-card { margin-top: 14px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-title { color: #e8ddd7; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .text-button { padding: 4px 2px; border: 0; background: transparent; color: var(--accent); font-size: 9px; font-weight: 700; }
+    .mode-switch { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; border: 1px solid #514751; border-radius: 999px; background: #19171c; color: #c9bdc3; font-size: 8px; font-weight: 750; }
+    .switch-indicator { position: relative; width: 23px; height: 13px; border-radius: 999px; background: #514a52; }
+    .switch-indicator::after { position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: #aaa4ad; content: ""; transition: transform .15s, background .15s; }
+    .mode-switch[aria-checked="true"] { border-color: #46564a; color: #afd0b5; }
+    .mode-switch[aria-checked="true"] .switch-indicator { background: #38503d; }
+    .mode-switch[aria-checked="true"] .switch-indicator::after { transform: translateX(10px); background: var(--green); }
+    .journey-state[hidden] { display: none; }
+    .journey-name { margin-top: 8px; font-size: 13px; font-weight: 750; letter-spacing: -.02em; }
+    .journey-progress { margin-top: 4px; color: var(--muted); font-size: 8px; }
+    .off-state-card { margin-top: 10px; padding: 10px; border: 1px solid #403943; border-radius: 11px; background: #19171c; }
+    .off-state-card strong, .off-state-card small { display: block; }
+    .off-state-card strong { color: #e8ddd7; font-size: 9px; }
+    .off-state-card small { margin-top: 4px; color: var(--muted); font-size: 7px; line-height: 1.45; }
+    .progress-dots { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
+    .progress-dots span { width: 6px; height: 6px; border-radius: 50%; background: #544d55; }
+    .progress-dots span.done { background: var(--green); }
+    .progress-dots span.active { width: 8px; height: 8px; border: 2px solid var(--accent); background: transparent; }
+    .progress-dots i { width: 19px; height: 1px; background: #514a52; }
+    .next-stop { display: flex; align-items: center; gap: 9px; margin-top: 11px; padding: 9px; border: 1px solid #51443c; border-radius: 11px; background: #2b2524; }
+    .stop-icon { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #655044; border-radius: 9px; color: var(--accent); font-size: 12px; }
+    .stop-copy { min-width: 0; flex: 1; }
+    .stop-copy small, .stop-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stop-copy small { color: var(--muted); font-size: 7px; }
+    .stop-copy strong { margin-top: 3px; font-size: 10px; }
+    .go-button, .primary {
+      display: flex;
+      width: 100%;
+      min-height: 37px;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      margin-top: 9px;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 9px;
+      background: var(--accent-strong);
+      color: #211b1c;
+      font-size: 9px;
+      font-weight: 800;
+    }
+    .subtle-hint { margin: 7px 0 0; color: #99909a; font-size: 7px; line-height: 1.4; text-align: center; }
+    .queue-peek { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 11px 2px 0; border-top: 1px solid #332f37; color: #c9bdc3; font-size: 9px; }
+    .queue-peek span:last-child { color: var(--muted); font-size: 8px; }
+    .route-panel { margin-top: 10px; }
+    .route-summary { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 9px; border: 1px solid #403943; border-radius: 11px; background: #19171c; }
+    .route-summary .stop-icon { width: 28px; height: 28px; flex-basis: 28px; }
+    .route-summary strong, .route-summary small { display: block; }
+    .route-summary strong { font-size: 9px; }
+    .route-summary small { margin-top: 3px; color: var(--muted); font-size: 7px; }
+    .section-label { display: flex; align-items: center; justify-content: space-between; margin: 11px 0 6px; color: #b4aab1; font-size: 7px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .section-label small { color: #918792; font-size: 7px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+    .stops { display: grid; gap: 5px; }
+    .route-stop {
+      display: flex;
+      width: 100%;
+      min-height: 43px;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border: 1px solid #403943;
+      border-radius: 9px;
+      background: #19171c;
+      color: #f7f4f4;
+      text-align: left;
+    }
+    .route-stop[hidden] { display: none; }
+    .stop-number { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; border: 1px solid #514751; border-radius: 50%; color: #c9bdc3; font-size: 7px; font-weight: 800; }
+    .route-stop-copy { min-width: 0; flex: 1; }
+    .route-stop-copy strong, .route-stop-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .route-stop-copy strong { font-size: 8px; }
+    .route-stop-copy small { margin-top: 2px; color: var(--muted); font-size: 7px; }
+    .route-go { color: var(--accent); font-size: 12px; }
+    .stop-kind { color: #b7c8cf; font-size: 7px; white-space: nowrap; }
+    .group-chip { padding: 3px 5px; border: 1px solid #43505a; border-radius: 999px; color: var(--blue); font-size: 6px; font-weight: 750; white-space: nowrap; }
+    .edit-tools { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 7px; }
+    .edit-tools span:first-child { color: var(--accent); }
+    .sheet {
+      position: absolute;
+      z-index: 3;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      max-height: 620px;
+      padding: 9px 16px 15px;
+      border: 1px solid #514951;
+      border-bottom: 0;
+      border-radius: 23px 23px 0 0;
+      background: #211e24;
+      box-shadow: 0 -12px 45px #0008;
+    }
+    .scrim { position: absolute; z-index: 2; inset: 40px 0 0; background: #0c0a0c9e; }
+    .sheet-handle { width: 33px; height: 4px; margin: 0 auto 9px; border-radius: 9px; background: #625a62; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+    .sheet-head h3 { margin: 0; font-size: 14px; letter-spacing: -.02em; }
+    .close { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid #4b424b; border-radius: 50%; background: transparent; color: #d7ccd0; font-size: 15px; }
+    .sheet-subtitle { margin: 3px 0 0; color: var(--muted); font-size: 8px; }
+    .sheet .route-panel { margin-top: 7px; }
+    .sheet .section-label { margin-top: 8px; }
+    .sheet-footer { margin-top: 9px; padding-top: 8px; border-top: 1px solid #39333d; }
+    .sheet-footer .primary { margin-top: 0; }
+    .sheet-footer p { margin: 6px 0 0; color: #99909a; font-size: 7px; line-height: 1.4; text-align: center; }
+    .scrim[hidden], .sheet[hidden] { display: none; }
+    .journey-toast { position: absolute; z-index: 5; right: 15px; bottom: 15px; left: 15px; padding: 10px; border: 1px solid #594d43; border-radius: 10px; background: #302823; color: #f4d4bc; font-size: 9px; text-align: center; box-shadow: 0 8px 22px #0007; }
+    .journey-toast[hidden] { display: none; }
+    .journey-launcher { margin-top: 12px; padding: 10px 11px; }
+    .launcher-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .launcher-state { padding: 3px 6px; border-radius: 999px; background: #2b3c32; color: #afd0b5; font-size: 6px; font-weight: 800; text-transform: uppercase; }
+    .launcher-state.off { background: #38333b; color: #b9b0ba; }
+    .launcher-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 6px; }
+    .launcher-copy strong { min-width: 0; overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .launcher-copy small { color: var(--muted); font-size: 7px; white-space: nowrap; }
+    .launcher-open { display: block; margin: 4px 0 0 auto; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font-size: 8px; font-weight: 750; }
+    .minimized-entry {
+      display: flex;
+      width: 100%;
+      min-height: 34px;
+      align-items: center;
+      gap: 7px;
+      margin-top: 11px;
+      padding: 6px 3px;
+      border: 0;
+      border-top: 1px solid #332f37;
+      border-bottom: 1px solid #332f37;
+      background: transparent;
+      color: #e8ddd7;
+      text-align: left;
+    }
+    .minimized-entry-icon { color: var(--accent); font-size: 12px; }
+    .minimized-entry-label { font-size: 8px; font-weight: 750; }
+    .minimized-entry-state { padding: 2px 5px; border-radius: 999px; background: #2b3c32; color: #afd0b5; font-size: 6px; font-weight: 800; text-transform: uppercase; }
+    .minimized-entry-state.off { background: #38333b; color: #b9b0ba; }
+    .minimized-entry-next { min-width: 0; flex: 1; overflow: hidden; color: var(--muted); font-size: 7px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+    .minimized-entry-chevron { color: var(--accent); font-size: 13px; }
+    .mini-route-sheet .sheet-footer { display: grid; gap: 5px; }
+    .mini-route-sheet .sheet-footer .text-button { margin: 0 auto; }
+    .settings-group { margin-top: 18px; }
+    .settings-section-title { margin: 0 0 7px; color: #b4aab1; font-size: 8px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .settings-row { display: flex; width: 100%; align-items: center; gap: 9px; padding: 11px 10px; border: 1px solid #51443c; border-radius: 11px; background: #2b2524; color: #f7f4f4; text-align: left; }
+    .settings-icon { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #655044; border-radius: 9px; color: var(--accent); font-size: 12px; }
+    .settings-row-copy { min-width: 0; flex: 1; }
+    .settings-row-copy strong, .settings-row-copy small { display: block; }
+    .settings-row-copy strong { font-size: 9px; }
+    .settings-row-copy small { margin-top: 3px; color: var(--muted); font-size: 7px; line-height: 1.35; }
+    .settings-chevron { color: var(--accent); font-size: 13px; }
+    .settings-route-list { margin-top: 20px; }
+    .settings-route { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding: 10px; border: 1px solid #403943; border-radius: 10px; background: #211e24; }
+    .settings-route-copy { min-width: 0; }
+    .settings-route-copy strong, .settings-route-copy small { display: block; }
+    .settings-route-copy strong { font-size: 9px; }
+    .settings-route-copy small { margin-top: 3px; color: var(--muted); font-size: 7px; }
+    .settings-edit { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #514751; border-radius: 7px; background: transparent; color: var(--accent); font-size: 7px; font-weight: 800; }
+    .settings-create { width: 100%; margin-top: 10px; padding: 9px; border: 1px dashed #514751; border-radius: 9px; background: transparent; color: var(--accent); font-size: 8px; font-weight: 750; }
+    .system-screen {
+      position: relative;
+      display: flex;
+      height: calc(100% - 40px);
+      flex-direction: column;
+      overflow: hidden;
+      padding: 18px 17px 16px;
+      background:
+        radial-gradient(ellipse at 50% 39%, #b17e6248, transparent 37%),
+        linear-gradient(160deg, #45404b 0%, #272a36 45%, #17191f 100%);
+    }
+    .lock-status { display: flex; justify-content: space-between; color: #f4efed; font-size: 9px; font-weight: 700; }
+    .lock-time { margin-top: 39px; color: #f6efeb; font-size: 52px; font-weight: 250; letter-spacing: -.06em; line-height: 1; text-align: center; }
+    .lock-date { margin-top: 6px; color: #f2e9e4c9; font-size: 11px; text-align: center; }
+    .lock-spacer { flex: 1; min-height: 27px; }
+    .media-card { padding: 12px; border: 1px solid #ffffff20; border-radius: 17px; background: #211f25e8; box-shadow: 0 14px 35px #0005; backdrop-filter: blur(18px); }
+    .media-app { display: flex; align-items: center; justify-content: space-between; color: #d4cbd0; font-size: 7px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .media-app span:last-child { color: var(--green); letter-spacing: .02em; text-transform: none; }
+    .media-track { display: flex; gap: 9px; margin-top: 10px; }
+    .tiny-art { width: 45px; height: 45px; flex: 0 0 45px; border-radius: 8px; background: linear-gradient(145deg, #d7a47a 0 25%, #945e5b 26% 48%, #423c4a 49% 70%, #222b35 100%); }
+    .media-copy { min-width: 0; padding-top: 3px; }
+    .media-copy strong, .media-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .media-copy strong { font-size: 10px; }
+    .media-copy small { margin-top: 4px; color: var(--muted); font-size: 8px; }
+    .playing-destination { margin-top: 10px; padding: 8px 9px; border: 1px solid #3e3740; border-radius: 9px; background: #19171c; color: #d6cdd0; font-size: 7px; }
+    .playing-destination b { color: #f0ded0; }
+    .system-controls { display: flex; align-items: center; justify-content: center; gap: 25px; margin-top: 8px; }
+    .system-controls button { display: grid; width: 31px; height: 31px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #f2eceb; font-size: 14px; }
+    .system-controls .play { width: 39px; height: 39px; background: #eee3d7; color: #221e1c; }
+    .system-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
+    .system-actions[hidden], .notification-actions button[hidden] { display: none; }
+    .system-actions button { min-height: 34px; padding: 6px 5px; border: 1px solid #514751; border-radius: 9px; background: #2b282e; color: #ece5e5; font-size: 7px; font-weight: 700; }
+    .system-actions button:last-child { border-color: #8b6a51; background: #46362d; color: #f4d4bc; }
+    .lock-shortcuts { display: flex; justify-content: space-between; margin-top: 20px; padding: 0 8px; }
+    .lock-shortcuts span { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid #ffffff28; border-radius: 50%; background: #19191d75; color: #f0e8e4; font-size: 11px; }
+    .swipe-handle { width: 88px; height: 4px; flex: 0 0 4px; align-self: center; margin-top: 14px; border-radius: 9px; background: #ffffffa1; }
+    .system-note { margin: 12px auto 0; max-width: 400px; padding: 13px 15px; border: 1px solid #3e3740; border-radius: 13px; background: #19171c; }
+    .system-note strong { display: block; color: #e8ddd7; font-size: 9px; }
+    .system-note p { margin: 6px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
+    .notification-preview { margin-top: 9px; padding: 10px; border: 1px solid #514951; border-radius: 12px; background: #28252c; }
+    .notification-heading { display: flex; justify-content: space-between; gap: 8px; color: #d7cdd0; font-size: 7px; font-weight: 750; }
+    .notification-heading small { color: var(--muted); font-size: 7px; font-weight: 500; }
+    .notification-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .notification-row .tiny-art { width: 35px; height: 35px; flex-basis: 35px; }
+    .notification-copy { min-width: 0; flex: 1; }
+    .notification-copy strong, .notification-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .notification-copy strong { font-size: 8px; }
+    .notification-copy small { margin-top: 3px; color: var(--muted); font-size: 7px; }
+    .notification-actions { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 8px; }
+    .notification-actions button { min-height: 27px; padding: 5px 7px; border: 1px solid #514751; border-radius: 8px; background: #211e24; color: #e8ddd7; font-size: 7px; }
+    .notification-actions button:last-child { border-color: #8b6a51; color: #f4d4bc; font-weight: 750; }
+    .takeaway { max-width: 400px; margin: 12px auto 0; color: #aaa1a6; font-size: 9px; line-height: 1.55; }
+    .takeaway strong { color: #e6c1a8; }
+    .comparison { margin-top: 34px; padding: 18px; border: 1px solid #39343d; border-radius: 16px; background: #19171cbb; }
+    .comparison h2 { margin: 0; font-size: 15px; }
+    .comparison-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; margin-top: 13px; }
+    .comparison-item { padding: 12px; border-left: 2px solid #685246; background: #211e24; }
+    .comparison-item strong { font-size: 9px; }
+    .comparison-item p { margin: 5px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
+    .recommendation { margin: 14px 0 0; color: #c9bdc3; font-size: 10px; line-height: 1.55; }
+    .recommendation strong { color: var(--accent-strong); }
+    .preset-builder { margin-top: 34px; padding: 20px; border: 1px solid #39343d; border-radius: 17px; background: #19171cbb; }
+    .builder-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; }
+    .builder-heading h2 { margin: 5px 0 0; font-size: 22px; letter-spacing: -.04em; }
+    .builder-heading p { max-width: 720px; margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+    .builder-tag { flex: 0 0 auto; padding: 6px 9px; border: 1px solid #514751; border-radius: 999px; color: #c9bdc3; font-size: 8px; }
+    .builder-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, .75fr); gap: 16px; margin-top: 17px; align-items: start; }
+    .builder-form, .builder-aside { padding: 15px; border: 1px solid #39343d; border-radius: 13px; background: #211e24; }
+    .builder-form { display: grid; gap: 14px; }
+    .builder-step { display: grid; grid-template-columns: 25px minmax(0, 1fr); gap: 9px; }
+    .builder-step-number { display: grid; width: 23px; height: 23px; place-items: center; border: 1px solid #655044; border-radius: 7px; color: var(--accent); font-size: 8px; font-weight: 800; }
+    .builder-step-content { min-width: 0; }
+    .builder-step-title, .builder-step-content label { display: block; margin: 1px 0 7px; color: #e8ddd7; font-size: 9px; font-weight: 750; }
+    .builder-field, .stop-picker { width: 100%; min-height: 34px; padding: 7px 9px; border: 1px solid #514751; border-radius: 8px; background: #19171c; color: #f7f4f4; font: inherit; font-size: 8px; }
+    .builder-field:focus, .stop-picker:focus { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+    .builder-help { margin: 6px 0 0; color: var(--muted); font-size: 7px; line-height: 1.45; }
+    .stop-adder { display: flex; gap: 7px; }
+    .stop-picker { min-width: 0; flex: 1; }
+    .add-stop-button, .save-preset-button { flex: 0 0 auto; padding: 7px 10px; border: 1px solid #514751; border-radius: 8px; background: #302823; color: #f4d4bc; font-size: 8px; font-weight: 750; }
+    .builder-stop-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .builder-stop { display: flex; min-width: 0; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid #403943; border-radius: 9px; background: #19171c; }
+    .builder-index { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; border: 1px solid #514751; border-radius: 50%; color: #c9bdc3; font-size: 7px; }
+    .builder-stop-copy { min-width: 0; flex: 1; }
+    .builder-stop-copy strong, .builder-stop-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .builder-stop-copy strong { font-size: 8px; }
+    .builder-stop-copy small { margin-top: 2px; color: var(--muted); font-size: 7px; }
+    .builder-stop-controls { display: flex; align-items: center; }
+    .builder-drag-handle { display: grid; width: 16px; height: 27px; flex: 0 0 16px; place-items: center; color: #978d97; cursor: grab; font-size: 15px; letter-spacing: -3px; touch-action: none; user-select: none; }
+    .builder-drag-handle:active { cursor: grabbing; }
+    .builder-stop.dragging { opacity: .55; border-color: var(--accent); }
+    .builder-stop.drop-target { border-color: #b98f70; }
+    .builder-stop-controls button { display: grid; width: 22px; height: 22px; place-items: center; border: 0; border-radius: 6px; background: #302c33; color: #d7cdd0; font-size: 10px; }
+    .builder-stop-controls button:hover { background: #44383a; }
+    .builder-actions { display: flex; align-items: center; gap: 10px; padding-top: 11px; border-top: 1px solid #39343d; }
+    .save-preset-button { min-height: 34px; border: 0; background: var(--accent-strong); color: #211b1c; }
+    .builder-status { margin: 0; color: var(--muted); font-size: 8px; line-height: 1.45; }
+    .builder-status[data-kind="success"] { color: #afd0b5; }
+    .builder-status[data-kind="error"] { color: #e6a3a0; }
+    .builder-aside h3 { margin: 0; font-size: 11px; }
+    .preview-name { display: block; margin-top: 9px; color: var(--accent-strong); font-size: 13px; }
+    .preview-note { margin: 5px 0 10px; color: var(--muted); font-size: 7px; line-height: 1.45; }
+    .preview-list { display: grid; gap: 5px; }
+    .preview-stop { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid #403943; border-radius: 8px; background: #19171c; }
+    .preview-stop span:first-child { color: var(--accent); font-size: 7px; font-weight: 800; }
+    .preview-stop strong { min-width: 0; flex: 1; overflow: hidden; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+    .preview-stop small { color: var(--muted); font-size: 6px; }
+    .saved-journeys { margin-top: 16px; padding-top: 13px; border-top: 1px solid #39343d; }
+    .saved-journeys h3 { margin-bottom: 8px; }
+    .saved-preset { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 8px; border: 1px solid #403943; border-radius: 8px; background: #19171c; }
+    .saved-preset strong, .saved-preset small { display: block; }
+    .saved-preset strong { font-size: 8px; }
+    .saved-preset small { margin-top: 3px; color: var(--muted); font-size: 7px; }
+    .saved-mark { padding: 3px 5px; border-radius: 999px; background: #2b3c32; color: #afd0b5; font-size: 6px; font-weight: 800; white-space: nowrap; }
+    .saved-preset[hidden] { display: none; }
+    @media (max-width: 1080px) {
+      .concepts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .concept.system-concept { grid-column: 1 / -1; }
+      .concept.system-concept .phone, .concept.system-concept .system-note, .concept.system-concept .takeaway { margin-left: auto; margin-right: auto; }
+    }
+    @media (max-width: 720px) {
+      .page { padding: 24px 16px 48px; }
+      .model { grid-template-columns: 1fr; gap: 7px; }
+      .concepts { grid-template-columns: 1fr; gap: 31px; }
+      .concept.system-concept { grid-column: auto; }
+      .description { min-height: 0; }
+      .phone { max-width: 390px; }
+      .comparison-grid { grid-template-columns: 1fr; gap: 8px; }
+      .builder-grid { grid-template-columns: 1fr; }
+      .builder-heading { flex-direction: column; gap: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Lyriamp · playback concept</div>
+    <h1>Take the music with you.</h1>
+    <p class="intro">Journeys could turn rooms and speaker groups into a repeatable route. These concepts show how a journey is started or left off, how its next stop works in Now Playing and Android media controls, and how presets could be created or edited from Settings.</p>
+    <div class="note">Interactive mock · toggle journey mode and create or edit a preset · transfers are simulated · no app code or LMS commands</div>
+
+    <div class="model" aria-label="Proposed journey model">
+      <div class="model-item"><span class="model-number">01</span><span class="model-copy"><strong>Journey</strong><small>A named route, such as “The evening loop”.</small></span></div>
+      <div class="model-item"><span class="model-number">02</span><span class="model-copy"><strong>Stop</strong><small>One player, or a saved group of players.</small></span></div>
+      <div class="model-item"><span class="model-number">03</span><span class="model-copy"><strong>Move</strong><small>Playback transfers; the journey advances after success.</small></span></div>
+    </div>
+
+    <div class="concepts">
+      <section class="concept">
+        <div class="concept-label"><span>01</span><h2>Next stop, right here</h2></div>
+        <p class="description">Keep the route visible but compact on Now Playing. One explicit tap moves playback to the named next room or group.</p>
+        <div class="phone" aria-label="Now Playing concept with a journey card">
+          <div class="status"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <div class="screen">
+            <div class="top">
+              <div class="screen-title"><span class="back">‹</span>Now Playing</div>
+              <div class="room-pill" data-inline-current>Living Room</div>
+            </div>
+            <div class="art"><span class="art-label">COLLAPSED IN SUNBEAMS</span></div>
+            <div class="metadata">
+              <h3 class="track-title">Weightless</h3>
+              <div class="track-artist">Arlo Parks</div>
+              <div class="track-album">Collapsed in Sunbeams</div>
+            </div>
+            <div class="timeline"><div class="timeline-track"><span></span></div><div class="times"><span>1:42</span><span>4:12</span></div></div>
+            <div class="transport">
+              <button type="button" aria-label="Previous track">|◀</button>
+              <button class="play" type="button" aria-label="Pause">Ⅱ</button>
+              <button type="button" aria-label="Next track">▶|</button>
+            </div>
+            <section class="card journey-card">
+              <div class="card-head">
+                <span class="card-title">Journey mode</span>
+                <button class="mode-switch" type="button" role="switch" aria-label="Journey mode" aria-checked="true" data-journey-toggle>
+                  <span class="switch-indicator" aria-hidden="true"></span><span data-mode-state>On</span>
+                </button>
+              </div>
+              <div class="journey-name" data-journey-name>The evening loop</div>
+              <div class="journey-state" data-journey-active>
+                <div class="journey-progress" data-inline-progress>At Living Room · next is stop 2 of 5</div>
+                <div class="progress-dots" aria-label="At stop 1 of 5; Kitchen is next">
+                  <span class="active"></span><i></i><span></span><i></i><span></span><i></i><span></span><i></i><span></span>
+                </div>
+                <div class="next-stop">
+                  <span class="stop-icon" aria-hidden="true">♫</span>
+                  <span class="stop-copy"><small>NEXT STOP · INDIVIDUAL PLAYER</small><strong data-inline-next>Kitchen</strong></span>
+                  <span class="group-chip" data-inline-kind hidden>GROUP</span>
+                </div>
+                <button class="go-button" type="button" data-inline-move>Move playback to Kitchen <span aria-hidden="true">→</span></button>
+                <div class="card-head" style="margin-top:5px"><button class="text-button" type="button" data-turn-off>Turn off journey mode</button><button class="text-button" type="button" data-open-route>View route</button></div>
+                <p class="subtle-hint">A successful move advances the route automatically.</p>
+              </div>
+              <div class="journey-state" data-journey-inactive hidden>
+                <div class="off-state-card">
+                  <strong>Journey mode is off</strong>
+                  <small>Playback keeps going in <span data-off-current>Living Room</span>. Your saved route and progress are kept.</small>
+                </div>
+                <button class="go-button" type="button" data-resume-journey>Start The evening loop</button>
+                <p class="subtle-hint">No room change happens until you choose a stop.</p>
+                <div class="card-head" style="margin-top:5px"><button class="text-button" type="button" data-open-route>View route</button><span></span></div>
+              </div>
+            </section>
+            <div class="queue-peek"><span>Up next</span><span>7 tracks&nbsp; · &nbsp;View queue ›</span></div>
+          </div>
+          <div class="journey-toast" data-inline-toast role="status" hidden></div>
+        </div>
+        <p class="takeaway"><strong>Best for:</strong> fast, glanceable use while a track is playing. The room/group label and named action make the result clear before the tap.</p>
+      </section>
+
+      <section class="concept">
+        <div class="concept-label"><span>02</span><h2>Route sheet &amp; planner</h2></div>
+        <p class="description">The base Now Playing screen keeps a compact journey card. Open it for the full route, then tap any future player or group to skip directly there.</p>
+        <div class="phone" aria-label="Now Playing screen with a journey card and expandable route" data-route-phone>
+          <div class="status"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <div class="screen">
+            <div class="top">
+              <div class="screen-title"><span class="back">‹</span>Now Playing</div>
+              <div class="room-pill">Living Room</div>
+            </div>
+            <div class="art"><span class="art-label">COLLAPSED IN SUNBEAMS</span></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div><div class="track-album">Collapsed in Sunbeams</div></div>
+            <div class="timeline"><div class="timeline-track"><span></span></div><div class="times"><span>1:42</span><span>4:12</span></div></div>
+            <div class="transport"><button type="button">|◀</button><button class="play" type="button">Ⅱ</button><button type="button">▶|</button></div>
+            <section class="card journey-launcher">
+              <div class="launcher-head"><span class="card-title">Journey</span><span class="launcher-state" data-launcher-state>Active</span></div>
+              <div class="launcher-copy"><strong data-launcher-name>The evening loop</strong><small data-launcher-next>Next · Kitchen</small></div>
+              <button class="launcher-open" type="button" data-sheet-toggle>Open journey&nbsp; →</button>
+            </section>
+          </div>
+          <div class="scrim" data-journey-scrim hidden></div>
+          <section class="sheet" aria-label="The evening loop route" data-journey-sheet hidden>
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h3 data-route-name>The evening loop</h3><button class="close" type="button" aria-label="Close route sheet">×</button></div>
+            <p class="sheet-subtitle" data-route-caption>A saved route · currently at Living Room</p>
+            <div class="route-summary">
+              <span class="stop-icon" aria-hidden="true">⌂</span>
+              <span><strong data-route-current>Playing in Living Room</strong><small data-route-progress>Stop 1 of 5 · track keeps playing as you move</small></span>
+            </div>
+            <div class="route-panel">
+              <div class="section-label"><span>Future stops</span><small>Tap a name to skip ahead</small></div>
+              <div class="stops" data-route-stops>
+                <button class="route-stop" type="button" data-route-choice data-name="Kitchen" data-kind="player" aria-label="Skip playback to Kitchen">
+                  <span class="stop-number">2</span><span class="route-stop-copy"><strong>Kitchen</strong><small>Connected speaker</small></span><span class="stop-kind">PLAYER</span><span class="route-go" aria-hidden="true">→</span>
+                </button>
+                <button class="route-stop" type="button" data-route-choice data-name="Downstairs Pair" data-kind="group" aria-label="Skip playback to Downstairs Pair">
+                  <span class="stop-number">3</span><span class="route-stop-copy"><strong>Downstairs Pair</strong><small>Living Room · Kitchen</small></span><span class="group-chip">GROUP</span><span class="route-go" aria-hidden="true">→</span>
+                </button>
+                <button class="route-stop" type="button" data-route-choice data-name="Bedroom" data-kind="player" aria-label="Skip playback to Bedroom">
+                  <span class="stop-number">4</span><span class="route-stop-copy"><strong>Bedroom</strong><small>Connected speaker</small></span><span class="stop-kind">PLAYER</span><span class="route-go" aria-hidden="true">→</span>
+                </button>
+                <button class="route-stop" type="button" data-route-choice data-name="Patio Pair" data-kind="group" aria-label="Skip playback to Patio Pair">
+                  <span class="stop-number">5</span><span class="route-stop-copy"><strong>Patio Pair</strong><small>Patio · Garden</small></span><span class="group-chip">GROUP</span><span class="route-go" aria-hidden="true">→</span>
+                </button>
+              </div>
+              <div class="edit-tools"><button class="text-button" type="button" data-open-builder>＋ Create preset</button><span>↕ Reorder stops</span><span>••• More</span></div>
+            </div>
+            <div class="sheet-footer">
+              <button class="primary" type="button" data-route-move>Move to next stop · Kitchen</button>
+              <p>Tap the named future stop above to skip ahead; the following step then becomes next.</p>
+            </div>
+          </section>
+          <div class="journey-toast" data-route-toast role="status" hidden></div>
+        </div>
+        <p class="takeaway"><strong>Best for:</strong> route confidence and intentional jumps. It also gives a home to route setup, mixed player/group stops, and future editing.</p>
+      </section>
+
+      <section class="concept system-concept">
+        <div class="concept-label"><span>03</span><h2>System media shortcuts</h2></div>
+        <p class="description">Expose named previous and next destinations from the lock screen or notification, so each action says exactly which player or group playback will move to.</p>
+        <div class="phone" aria-label="Illustrative lock screen media controls with next room action">
+          <div class="status"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <div class="system-screen">
+            <div class="lock-status"><span>‹&nbsp; Lyriamp</span><span>◈ ▰</span></div>
+            <div class="lock-time">9:41</div>
+            <div class="lock-date">Sunday, December 6</div>
+            <div class="lock-spacer"></div>
+            <section class="media-card" aria-label="Android media control mock">
+              <div class="media-app"><span>♫ &nbsp;Lyriamp</span><span data-system-mode>Journey active</span></div>
+              <div class="media-track">
+                <div class="tiny-art"></div>
+                <div class="media-copy"><strong>Weightless</strong><small>Arlo Parks · Collapsed in Sunbeams</small></div>
+              </div>
+              <div class="playing-destination">PLAYING IN <b data-system-current>Living Room</b></div>
+              <div class="system-controls">
+                <button type="button" aria-label="Previous track">|◀</button>
+                <button class="play" type="button" aria-label="Pause">Ⅱ</button>
+                <button type="button" aria-label="Next track">▶|</button>
+              </div>
+              <div class="system-actions" data-system-actions>
+                <button type="button" data-system-previous>‹ Living Room</button>
+                <button type="button" data-system-next>Kitchen ›</button>
+              </div>
+            </section>
+            <div class="lock-shortcuts" aria-hidden="true"><span>◉</span><span>◖</span></div>
+            <div class="swipe-handle"></div>
+          </div>
+        </div>
+        <div class="system-note">
+          <strong>Notification shade · expanded media card</strong>
+          <div class="notification-preview" aria-label="Notification media control mock">
+            <div class="notification-heading"><span>♫ &nbsp; Lyriamp · The evening loop</span><small>now</small></div>
+            <div class="notification-row">
+              <div class="tiny-art" aria-hidden="true"></div>
+              <div class="notification-copy"><strong>Weightless</strong><small>Playing in <span data-notification-current>Living Room</span></small></div>
+            </div>
+            <div class="notification-actions">
+              <button type="button" aria-label="Previous track">|◀</button>
+              <button type="button" aria-label="Pause">Ⅱ</button>
+              <button type="button" aria-label="Next track">▶|</button>
+              <button type="button" data-notification-next>Next · Kitchen →</button>
+            </div>
+          </div>
+          <p>Custom-action visibility and placement vary by Android version and device; keep this as a shortcut, not the only way to move.</p>
+        </div>
+        <p class="takeaway"><strong>Best for:</strong> stepping back or moving ahead from anywhere. Each action names its destination; the OS and device decide whether and where custom actions appear.</p>
+      </section>
+
+      <section class="concept">
+        <div class="concept-label"><span>04</span><h2>Journey entry, minimized</h2></div>
+        <p class="description">With the journey card fully minimized, Now Playing keeps just one low-profile entry point beneath the transport controls.</p>
+        <div class="phone" aria-label="Now Playing screen with journey mode minimized to a single entry point">
+          <div class="status"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <div class="screen">
+            <div class="top">
+              <div class="screen-title"><span class="back">‹</span>Now Playing</div>
+              <div class="room-pill">Living Room</div>
+            </div>
+            <div class="art"><span class="art-label">COLLAPSED IN SUNBEAMS</span></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div><div class="track-album">Collapsed in Sunbeams</div></div>
+            <div class="timeline"><div class="timeline-track"><span></span></div><div class="times"><span>1:42</span><span>4:12</span></div></div>
+            <div class="transport"><button type="button" aria-label="Previous track">|◀</button><button class="play" type="button" aria-label="Pause">Ⅱ</button><button type="button" aria-label="Next track">▶|</button></div>
+            <button class="minimized-entry" type="button" aria-label="Open journey: The evening loop, next Kitchen" data-minimized-entry>
+              <span class="minimized-entry-icon" aria-hidden="true">↗</span>
+              <span class="minimized-entry-label">Journey</span>
+              <span class="minimized-entry-state" data-minimized-state>On</span>
+              <span class="minimized-entry-next" data-minimized-next>Next · Kitchen</span>
+              <span class="minimized-entry-chevron" aria-hidden="true">›</span>
+            </button>
+            <div class="queue-peek"><span>Up next</span><span>7 tracks&nbsp; · &nbsp;View queue ›</span></div>
+          </div>
+          <div class="scrim" data-minimized-scrim hidden></div>
+          <section class="sheet mini-route-sheet" role="dialog" aria-modal="true" aria-label="The evening loop journey" data-minimized-sheet hidden>
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h3>The evening loop</h3><button class="close" type="button" aria-label="Close journey details" data-minimized-close>×</button></div>
+            <p class="sheet-subtitle" data-minimized-caption>Journey active · saved preset</p>
+            <div class="route-summary">
+              <span class="stop-icon" aria-hidden="true">⌂</span>
+              <span><strong data-minimized-current>Playing in Living Room</strong><small>Choose the next stop or open the full route.</small></span>
+            </div>
+            <div class="sheet-footer">
+              <button class="primary" type="button" data-minimized-move>Move playback to Kitchen</button>
+              <button class="text-button" type="button" data-minimized-open-route>Open full route&nbsp; →</button>
+            </div>
+          </section>
+          <div class="journey-toast" data-minimized-toast role="status" hidden></div>
+        </div>
+        <p class="takeaway"><strong>Entry point:</strong> one slim row preserves room for the player while keeping journey status and the next destination visible.</p>
+      </section>
+
+      <section class="concept">
+        <div class="concept-label"><span>05</span><h2>Edit routes from Settings</h2></div>
+        <p class="description">A persistent Settings entry provides a predictable place to manage saved journeys without opening Now Playing first.</p>
+        <div class="phone" aria-label="Settings screen with an entry point to edit saved journeys">
+          <div class="status"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <div class="screen">
+            <div class="top">
+              <div class="screen-title"><span class="back">‹</span>Settings</div>
+            </div>
+            <div class="settings-group">
+              <div class="settings-section-title">Playback</div>
+              <button class="settings-row" type="button" data-settings-manage>
+                <span class="settings-icon" aria-hidden="true">↗</span>
+                <span class="settings-row-copy"><strong>Journeys</strong><small>Manage saved routes and their stop order</small></span>
+                <span class="settings-chevron" aria-hidden="true">›</span>
+              </button>
+            </div>
+            <div class="settings-route-list">
+              <div class="settings-section-title">Saved journeys</div>
+              <div class="settings-route">
+                <span class="settings-route-copy"><strong data-settings-saved-name>The evening loop</strong><small>4 stops · available in Now Playing</small></span>
+                <button class="settings-edit" type="button" data-settings-edit>Edit route</button>
+              </div>
+              <button class="settings-create" type="button" data-settings-create>＋ Create a journey</button>
+            </div>
+            <div class="queue-peek"><span>Connections</span><span>Manage servers&nbsp; ›</span></div>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Settings path:</strong> Playback → Journeys opens saved routes, with a direct edit action for each preset.</p>
+      </section>
+    </div>
+
+    <section class="preset-builder" data-preset-builder aria-labelledby="builder-title">
+      <div class="builder-heading">
+        <div>
+          <div class="eyebrow">Make it repeatable</div>
+          <h2 id="builder-title" data-builder-title>Create a preset journey</h2>
+          <p>Give the route a name, add individual players or saved speaker groups, and arrange the destinations. The room already playing when the journey starts is the starting point.</p>
+        </div>
+        <span class="builder-tag">Preset editor concept</span>
+      </div>
+      <div class="builder-grid">
+        <div class="builder-form">
+          <div class="builder-step">
+            <span class="builder-step-number">01</span>
+            <div class="builder-step-content">
+              <label for="preset-name">Name your journey</label>
+              <input class="builder-field" id="preset-name" type="text" maxlength="32" value="Weekend unwind" data-preset-name>
+              <p class="builder-help">Use a name you'll recognize from Now Playing, such as “Morning downstairs” or “Evening loop”.</p>
+            </div>
+          </div>
+          <div class="builder-step">
+            <span class="builder-step-number">02</span>
+            <div class="builder-step-content">
+              <span class="builder-step-title">Add destinations</span>
+              <div class="stop-adder">
+                <select class="stop-picker" aria-label="Choose a player or speaker group" data-stop-picker>
+                  <option value="Patio" data-kind="player" data-subtitle="Individual speaker">Patio · individual player</option>
+                  <option value="Office" data-kind="player" data-subtitle="Individual speaker">Office · individual player</option>
+                  <option value="Upstairs Pair" data-kind="group" data-subtitle="Bedroom · Office">Upstairs Pair · saved group</option>
+                  <option value="Guest Wing" data-kind="group" data-subtitle="Guest Room · Studio">Guest Wing · saved group</option>
+                </select>
+                <button class="add-stop-button" type="button" data-add-stop>＋ Add stop</button>
+              </div>
+              <p class="builder-help">A stop can be one player or a saved group; each keeps its chosen membership.</p>
+            </div>
+          </div>
+          <div class="builder-step">
+            <span class="builder-step-number">03</span>
+            <div class="builder-step-content">
+              <span class="builder-step-title">Arrange the route</span>
+              <ol class="builder-stop-list" data-builder-stop-list>
+                <li class="builder-stop" data-builder-stop data-name="Kitchen" data-kind="player" data-subtitle="Individual speaker">
+                  <span class="builder-drag-handle" draggable="true" data-drag-handle role="button" tabindex="0" aria-label="Drag Kitchen to reorder">⠿</span>
+                  <span class="builder-index" data-builder-index>1</span>
+                  <span class="builder-stop-copy"><strong>Kitchen</strong><small>Individual speaker</small></span>
+                  <span class="stop-kind">PLAYER</span>
+                  <span class="builder-stop-controls"><button type="button" data-stop-remove aria-label="Remove Kitchen">×</button></span>
+                </li>
+                <li class="builder-stop" data-builder-stop data-name="Downstairs Pair" data-kind="group" data-subtitle="Living Room · Kitchen">
+                  <span class="builder-drag-handle" draggable="true" data-drag-handle role="button" tabindex="0" aria-label="Drag Downstairs Pair to reorder">⠿</span>
+                  <span class="builder-index" data-builder-index>2</span>
+                  <span class="builder-stop-copy"><strong>Downstairs Pair</strong><small>Living Room · Kitchen</small></span>
+                  <span class="group-chip">GROUP</span>
+                  <span class="builder-stop-controls"><button type="button" data-stop-remove aria-label="Remove Downstairs Pair">×</button></span>
+                </li>
+                <li class="builder-stop" data-builder-stop data-name="Bedroom" data-kind="player" data-subtitle="Individual speaker">
+                  <span class="builder-drag-handle" draggable="true" data-drag-handle role="button" tabindex="0" aria-label="Drag Bedroom to reorder">⠿</span>
+                  <span class="builder-index" data-builder-index>3</span>
+                  <span class="builder-stop-copy"><strong>Bedroom</strong><small>Individual speaker</small></span>
+                  <span class="stop-kind">PLAYER</span>
+                  <span class="builder-stop-controls"><button type="button" data-stop-remove aria-label="Remove Bedroom">×</button></span>
+                </li>
+              </ol>
+              <p class="builder-help">Grab the handle and drag to reorder; × removes a stop.</p>
+            </div>
+          </div>
+          <div class="builder-actions">
+            <button class="save-preset-button" type="button" data-save-preset>Save preset</button>
+            <p class="builder-status" role="status" data-builder-status>The playing room is the start; this preset stores the destinations and their order.</p>
+          </div>
+        </div>
+        <aside class="builder-aside" aria-label="Preset preview and saved journeys">
+          <h3>Route preview</h3>
+          <strong class="preview-name" data-preview-name>Weekend unwind</strong>
+          <p class="preview-note" data-preview-note>Starts from the room currently playing · 3 destinations</p>
+          <div class="preview-list" data-preview-list>
+            <div class="preview-stop"><span>01</span><strong>Kitchen</strong><small>PLAYER</small></div>
+            <div class="preview-stop"><span>02</span><strong>Downstairs Pair</strong><small>GROUP</small></div>
+            <div class="preview-stop"><span>03</span><strong>Bedroom</strong><small>PLAYER</small></div>
+          </div>
+          <div class="saved-journeys">
+            <h3>Saved journeys</h3>
+            <div class="saved-preset"><span><strong>The evening loop</strong><small>4 destinations · players + groups</small></span><span class="saved-mark">IN PLAYER</span></div>
+            <div class="saved-preset" data-saved-draft hidden><span><strong data-saved-name></strong><small data-saved-summary></small></span><span class="saved-mark">SAVED</span></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="comparison">
+      <h2>How the options fit together</h2>
+      <div class="comparison-grid">
+        <div class="comparison-item"><strong>01 · Inline card</strong><p>Lowest friction. Always names the next room or group and makes the one-tap move obvious.</p></div>
+        <div class="comparison-item"><strong>02 · Route sheet</strong><p>Best for creating, editing, reordering, and jumping to a particular stop in a longer journey.</p></div>
+        <div class="comparison-item"><strong>03 · Media controls</strong><p>Useful when Lyriamp is backgrounded, but button visibility and placement are not fully app-controlled.</p></div>
+      </div>
+      <p class="recommendation"><strong>Promising combination:</strong> use the minimized journey entry as the everyday Now Playing affordance, open the route sheet for planning, and make named previous/next destinations optional system shortcuts. Keep each stop explicit as either one player or a named speaker group.</p>
+    </section>
+  </main>
+  <script>
+    const stops = [
+      { name: "Kitchen", kind: "player" },
+      { name: "Downstairs Pair", kind: "group" },
+      { name: "Bedroom", kind: "player" },
+      { name: "Patio Pair", kind: "group" }
+    ];
+    let activeIndex = 0;
+    let journeyMode = true;
+    const journeyName = "The evening loop";
+
+    const inlineCurrent = document.querySelector("[data-inline-current]");
+    const inlineProgress = document.querySelector("[data-inline-progress]");
+    const inlineNext = document.querySelector("[data-inline-next]");
+    const inlineMove = document.querySelector("[data-inline-move]");
+    const inlineKind = document.querySelector("[data-inline-kind]");
+    const inlineToast = document.querySelector("[data-inline-toast]");
+    const journeyToggle = document.querySelector("[data-journey-toggle]");
+    const modeState = document.querySelector("[data-mode-state]");
+    const activeJourneyState = document.querySelector("[data-journey-active]");
+    const inactiveJourneyState = document.querySelector("[data-journey-inactive]");
+    const offCurrent = document.querySelector("[data-off-current]");
+    const resumeJourney = document.querySelector("[data-resume-journey]");
+    const launcherState = document.querySelector("[data-launcher-state]");
+    const launcherNext = document.querySelector("[data-launcher-next]");
+    const minimizedEntry = document.querySelector("[data-minimized-entry]");
+    const minimizedEntryState = document.querySelector("[data-minimized-state]");
+    const minimizedEntryNext = document.querySelector("[data-minimized-next]");
+    const minimizedSheet = document.querySelector("[data-minimized-sheet]");
+    const minimizedScrim = document.querySelector("[data-minimized-scrim]");
+    const minimizedCurrent = document.querySelector("[data-minimized-current]");
+    const minimizedCaption = document.querySelector("[data-minimized-caption]");
+    const minimizedMove = document.querySelector("[data-minimized-move]");
+    const minimizedToast = document.querySelector("[data-minimized-toast]");
+    const journeySheet = document.querySelector("[data-journey-sheet]");
+    const journeyScrim = document.querySelector("[data-journey-scrim]");
+    const journeyNameLabels = [...document.querySelectorAll("[data-journey-name], [data-route-name]")];
+    const progressDots = [...document.querySelectorAll(".progress-dots span")];
+    const systemCurrent = document.querySelector("[data-system-current]");
+    const systemPrevious = document.querySelector("[data-system-previous]");
+    const systemNext = document.querySelector("[data-system-next]");
+    const systemMode = document.querySelector("[data-system-mode]");
+    const systemActions = document.querySelector("[data-system-actions]");
+    const notificationCurrent = document.querySelector("[data-notification-current]");
+    const notificationNext = document.querySelector("[data-notification-next]");
+    const routeCurrent = document.querySelector("[data-route-current]");
+    const routeProgress = document.querySelector("[data-route-progress]");
+    const routeCaption = document.querySelector("[data-route-caption]");
+    const routeChoices = [...document.querySelectorAll("[data-route-choice]")];
+    const progressTrack = document.querySelector(".progress-dots");
+    const routeMove = document.querySelector("[data-route-move]");
+    const routeToast = document.querySelector("[data-route-toast]");
+
+    function currentName() {
+      return activeIndex < 0 ? "Living Room" : stops[activeIndex].name;
+    }
+
+    function nextIndex() {
+      return activeIndex + 1;
+    }
+
+    function updateJourney() {
+      const next = journeyMode ? stops[nextIndex()] : null;
+      inlineCurrent.textContent = currentName();
+      inlineProgress.textContent = !journeyMode
+        ? `Journey mode off · playback stays in ${currentName()}`
+        : next
+          ? `At ${currentName()} · next is stop ${nextIndex() + 2} of 5`
+          : "Journey complete · all stops visited";
+      inlineNext.textContent = next ? next.name : "Route complete";
+      inlineMove.disabled = !journeyMode || !next;
+      inlineMove.textContent = !journeyMode
+        ? "Journey mode is off"
+        : next
+          ? `Move playback to ${next.name} →`
+          : "Journey complete";
+      inlineKind.hidden = !next || next.kind !== "group";
+      inlineKind.textContent = "GROUP";
+      journeyToggle.setAttribute("aria-checked", String(journeyMode));
+      modeState.textContent = journeyMode ? "On" : "Off";
+      activeJourneyState.hidden = !journeyMode;
+      inactiveJourneyState.hidden = journeyMode;
+      offCurrent.textContent = currentName();
+      resumeJourney.textContent = activeIndex < 0 ? `Start ${journeyName}` : `Resume ${journeyName}`;
+      journeyNameLabels.forEach((label) => { label.textContent = journeyName; });
+      launcherState.textContent = journeyMode ? "Active" : "Off";
+      launcherState.classList.toggle("off", !journeyMode);
+      launcherNext.textContent = journeyMode
+        ? next
+          ? `Next · ${next.name}`
+          : "Journey complete"
+        : "Tap to resume";
+      minimizedEntryState.textContent = journeyMode ? "On" : "Off";
+      minimizedEntryState.classList.toggle("off", !journeyMode);
+      minimizedEntryNext.textContent = journeyMode
+        ? next
+          ? `Next · ${next.name}`
+          : "Journey complete"
+        : "Tap to resume";
+      minimizedEntry.setAttribute(
+        "aria-label",
+        journeyMode
+          ? `Open journey: ${journeyName}${next ? `, next ${next.name}` : ", route complete"}`
+          : `Open journey: ${journeyName}, currently off`
+      );
+      minimizedCurrent.textContent = `Playing in ${currentName()}`;
+      minimizedCaption.textContent = `${journeyMode ? "Journey active" : "Journey mode off"} · saved preset`;
+      minimizedMove.disabled = journeyMode && !next;
+      minimizedMove.textContent = !journeyMode
+        ? `Resume ${journeyName}`
+        : next
+          ? `Move playback to ${next.name}`
+          : "Journey complete";
+      const currentStopIndex = activeIndex + 1;
+      progressDots.forEach((dot, index) => {
+        dot.classList.toggle("done", index < currentStopIndex);
+        dot.classList.toggle("active", index === currentStopIndex);
+      });
+      progressTrack.setAttribute(
+        "aria-label",
+        !journeyMode
+          ? "Journey mode off"
+          : next
+            ? `At stop ${Math.max(1, activeIndex + 2)} of 5; ${next.name} is next`
+            : "Journey complete"
+      );
+      systemCurrent.textContent = currentName();
+      const previous = activeIndex <= 0 ? { name: "Living Room" } : stops[activeIndex - 1];
+      systemPrevious.textContent = `‹ ${previous.name}`;
+      systemPrevious.setAttribute("aria-label", `Move playback to ${previous.name}`);
+      systemPrevious.disabled = !journeyMode || activeIndex < 0;
+      systemNext.disabled = !next;
+      systemNext.textContent = next ? `${next.name} ›` : "No next stop";
+      systemNext.setAttribute("aria-label", next ? `Move playback to ${next.name}` : "No next stop");
+      systemMode.textContent = journeyMode ? "Journey active" : "Journey off";
+      systemActions.hidden = !journeyMode;
+      notificationCurrent.textContent = currentName();
+      notificationNext.disabled = !next;
+      notificationNext.textContent = next ? `Next · ${next.name} →` : "Journey complete";
+      notificationNext.hidden = !journeyMode;
+      routeCurrent.textContent = `Playing in ${currentName()}`;
+      routeProgress.textContent = journeyMode
+        ? `Stop ${Math.max(1, activeIndex + 2)} of 5 · track keeps playing as you move`
+        : `Journey mode off · playback stays in ${currentName()}`;
+      routeCaption.textContent = `${journeyMode ? "Journey active" : "Journey mode off"} · saved preset`;
+      routeChoices.forEach((choice, index) => {
+        choice.hidden = index <= activeIndex;
+        choice.disabled = !journeyMode;
+        choice.setAttribute("aria-label", `Skip playback to ${stops[index].name}`);
+      });
+      if (!journeyMode) {
+        routeMove.disabled = false;
+        routeMove.textContent = activeIndex < 0 ? `Start ${journeyName}` : `Resume ${journeyName}`;
+      } else if (nextIndex() < stops.length) {
+        routeMove.disabled = false;
+        routeMove.textContent = `Move to next stop · ${stops[nextIndex()].name}`;
+      } else {
+        routeMove.disabled = true;
+        routeMove.textContent = "Journey complete";
+      }
+    }
+
+    function showToast(element, message) {
+      element.textContent = message;
+      element.hidden = false;
+      window.setTimeout(() => { element.hidden = true; }, 2200);
+    }
+
+    inlineMove.addEventListener("click", () => {
+      const next = stops[nextIndex()];
+      if (!next) return;
+      activeIndex = nextIndex();
+      updateJourney();
+      showToast(inlineToast, `Mock transfer complete · now playing in ${currentName()}`);
+    });
+
+    function setJourneyMode(isActive) {
+      journeyMode = isActive;
+      updateJourney();
+    }
+
+    journeyToggle.addEventListener("click", () => setJourneyMode(!journeyMode));
+    document.querySelector("[data-turn-off]").addEventListener("click", () => setJourneyMode(false));
+    resumeJourney.addEventListener("click", () => setJourneyMode(true));
+
+    document.querySelectorAll("[data-open-route]").forEach((button) => {
+      button.addEventListener("click", () => {
+      document.querySelector(".concept:nth-child(2)").scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+      });
+    });
+
+    document.querySelector("[data-open-builder]").addEventListener("click", () => {
+      document.querySelector("[data-preset-builder]").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    });
+
+    document.querySelector("[data-sheet-toggle]").addEventListener("click", () => {
+      journeySheet.hidden = false;
+      journeyScrim.hidden = false;
+    });
+
+    minimizedEntry.addEventListener("click", () => {
+      minimizedSheet.hidden = false;
+      minimizedScrim.hidden = false;
+    });
+
+    document.querySelector("[data-minimized-close]").addEventListener("click", () => {
+      minimizedSheet.hidden = true;
+      minimizedScrim.hidden = true;
+    });
+
+    minimizedMove.addEventListener("click", () => {
+      if (!journeyMode) {
+        setJourneyMode(true);
+        showToast(minimizedToast, `Journey mode on · ${journeyName} resumed`);
+        return;
+      }
+      moveToNextStop();
+      showToast(minimizedToast, `Mock transfer complete · now playing in ${currentName()}`);
+    });
+
+    document.querySelector("[data-minimized-open-route]").addEventListener("click", () => {
+      minimizedSheet.hidden = true;
+      minimizedScrim.hidden = true;
+      document.querySelector("[data-route-phone]").scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+      window.setTimeout(() => {
+        journeySheet.hidden = false;
+        journeyScrim.hidden = false;
+      }, 350);
+    });
+
+    document.querySelector(".close").addEventListener("click", () => {
+      journeySheet.hidden = true;
+      journeyScrim.hidden = true;
+    });
+
+    routeChoices.forEach((choice, index) => {
+      choice.addEventListener("click", () => {
+        if (!journeyMode) return;
+        activeIndex = index;
+        updateJourney();
+        showToast(routeToast, `Mock transfer complete · now playing in ${currentName()}`);
+      });
+    });
+
+    routeMove.addEventListener("click", () => {
+      if (!journeyMode) {
+        setJourneyMode(true);
+        showToast(routeToast, `Journey mode on · ${journeyName} resumed`);
+        return;
+      }
+      moveToNextStop();
+      showToast(routeToast, `Mock transfer complete · now playing in ${currentName()}`);
+    });
+
+    function moveToNextStop() {
+      const next = stops[nextIndex()];
+      if (!next) return;
+      activeIndex = nextIndex();
+      updateJourney();
+    }
+
+    systemNext.addEventListener("click", moveToNextStop);
+    notificationNext.addEventListener("click", moveToNextStop);
+
+    document.querySelector("[data-system-previous]").addEventListener("click", () => {
+      if (activeIndex < 0) return;
+      activeIndex -= 1;
+      updateJourney();
+    });
+
+    const presetNameInput = document.querySelector("[data-preset-name]");
+    const builderStopList = document.querySelector("[data-builder-stop-list]");
+    const stopPicker = document.querySelector("[data-stop-picker]");
+    const builderPreviewName = document.querySelector("[data-preview-name]");
+    const builderPreviewNote = document.querySelector("[data-preview-note]");
+    const builderPreviewList = document.querySelector("[data-preview-list]");
+    const savePresetButton = document.querySelector("[data-save-preset]");
+    const builderStatus = document.querySelector("[data-builder-status]");
+    const savedDraft = document.querySelector("[data-saved-draft]");
+
+    function makeBuilderStop(name, kind, subtitle) {
+      const item = document.createElement("li");
+      item.className = "builder-stop";
+      item.dataset.builderStop = "";
+      item.dataset.name = name;
+      item.dataset.kind = kind;
+      item.dataset.subtitle = subtitle;
+
+      const handle = document.createElement("span");
+      handle.className = "builder-drag-handle";
+      handle.draggable = true;
+      handle.dataset.dragHandle = "";
+      handle.setAttribute("role", "button");
+      handle.tabIndex = 0;
+      handle.setAttribute("aria-label", `Drag ${name} to reorder`);
+      handle.textContent = "⠿";
+      const index = document.createElement("span");
+      index.className = "builder-index";
+      index.dataset.builderIndex = "";
+      const copy = document.createElement("span");
+      copy.className = "builder-stop-copy";
+      const title = document.createElement("strong");
+      title.textContent = name;
+      const detail = document.createElement("small");
+      detail.textContent = subtitle;
+      copy.append(title, detail);
+
+      const kindBadge = document.createElement("span");
+      kindBadge.className = kind === "group" ? "group-chip" : "stop-kind";
+      kindBadge.textContent = kind === "group" ? "GROUP" : "PLAYER";
+
+      const controls = document.createElement("span");
+      controls.className = "builder-stop-controls";
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.setAttribute("data-stop-remove", "");
+      removeButton.setAttribute("aria-label", `Remove ${name}`);
+      removeButton.textContent = "×";
+      controls.append(removeButton);
+
+      item.append(handle, index, copy, kindBadge, controls);
+      return item;
+    }
+
+    function renderPresetPreview() {
+      const name = presetNameInput.value.trim();
+      const items = [...builderStopList.querySelectorAll("[data-builder-stop]")];
+      const groupCount = items.filter((item) => item.dataset.kind === "group").length;
+      builderPreviewName.textContent = name || "Untitled journey";
+      builderPreviewNote.textContent =
+        `Starts from the room currently playing · ${items.length} destination${items.length === 1 ? "" : "s"}` +
+        (groupCount ? ` · ${groupCount} saved group${groupCount === 1 ? "" : "s"}` : "");
+      builderPreviewList.replaceChildren();
+      items.forEach((item, index) => {
+        const preview = document.createElement("div");
+        preview.className = "preview-stop";
+        const number = document.createElement("span");
+        number.textContent = String(index + 1).padStart(2, "0");
+        const title = document.createElement("strong");
+        title.textContent = item.dataset.name;
+        const type = document.createElement("small");
+        type.textContent = item.dataset.kind === "group" ? "GROUP" : "PLAYER";
+        preview.append(number, title, type);
+        builderPreviewList.append(preview);
+
+        item.querySelector("[data-builder-index]").textContent = String(index + 1);
+      });
+      if (!items.length) {
+        const empty = document.createElement("p");
+        empty.className = "builder-help";
+        empty.textContent = "Add at least one destination to save this preset.";
+        builderPreviewList.append(empty);
+      }
+      savePresetButton.disabled = !name || !items.length;
+    }
+
+    document.querySelector("[data-add-stop]").addEventListener("click", () => {
+      const option = stopPicker.selectedOptions[0];
+      builderStopList.append(
+        makeBuilderStop(option.value, option.dataset.kind, option.dataset.subtitle)
+      );
+      renderPresetPreview();
+    });
+
+    builderStopList.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      const item = button?.closest("[data-builder-stop]");
+      if (!button || !item) return;
+      if (button.hasAttribute("data-stop-remove")) {
+        item.remove();
+      }
+      renderPresetPreview();
+    });
+
+    let draggedBuilderStop = null;
+    builderStopList.addEventListener("dragstart", (event) => {
+      const handle = event.target.closest("[data-drag-handle]");
+      if (!handle) {
+        event.preventDefault();
+        return;
+      }
+      draggedBuilderStop = handle.closest("[data-builder-stop]");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", draggedBuilderStop.dataset.name);
+      draggedBuilderStop.classList.add("dragging");
+    });
+
+    builderStopList.addEventListener("dragover", (event) => {
+      if (!draggedBuilderStop) return;
+      const target = event.target.closest("[data-builder-stop]");
+      if (!target || target === draggedBuilderStop) return;
+      event.preventDefault();
+      builderStopList.querySelectorAll(".drop-target").forEach((row) => {
+        row.classList.remove("drop-target");
+      });
+      target.classList.add("drop-target");
+      const bounds = target.getBoundingClientRect();
+      const insertAfter = event.clientY > bounds.top + bounds.height / 2;
+      builderStopList.insertBefore(
+        draggedBuilderStop,
+        insertAfter ? target.nextElementSibling : target
+      );
+    });
+
+    builderStopList.addEventListener("drop", (event) => {
+      if (draggedBuilderStop) event.preventDefault();
+    });
+
+    builderStopList.addEventListener("dragend", () => {
+      draggedBuilderStop?.classList.remove("dragging");
+      builderStopList.querySelectorAll(".drop-target").forEach((row) => {
+        row.classList.remove("drop-target");
+      });
+      draggedBuilderStop = null;
+      renderPresetPreview();
+    });
+
+    presetNameInput.addEventListener("input", renderPresetPreview);
+    savePresetButton.addEventListener("click", () => {
+      const name = presetNameInput.value.trim();
+      const items = [...builderStopList.querySelectorAll("[data-builder-stop]")];
+      if (!name || !items.length) return;
+      const groups = items.filter((item) => item.dataset.kind === "group").length;
+      if (editingPreset) {
+        document.querySelector("[data-settings-saved-name]").textContent = name;
+        builderStatus.dataset.kind = "success";
+        builderStatus.textContent = `Updated “${name}”. Playback has not moved.`;
+        return;
+      }
+      document.querySelector("[data-saved-name]").textContent = name;
+      document.querySelector("[data-saved-summary]").textContent =
+        `${items.length} destinations · ${groups ? `${groups} speaker group${groups === 1 ? "" : "s"}` : "individual players"}`;
+      savedDraft.hidden = false;
+      builderStatus.dataset.kind = "success";
+      builderStatus.textContent = `Saved “${name}” as a preset. Playback has not moved.`;
+    });
+
+    let editingPreset = false;
+    document.querySelector("[data-settings-manage]").addEventListener("click", () => {
+      document.querySelector(".settings-route-list").scrollIntoView({
+        behavior: "smooth",
+        block: "nearest"
+      });
+    });
+
+    document.querySelector("[data-settings-edit]").addEventListener("click", () => {
+      editingPreset = true;
+      presetNameInput.value = document.querySelector("[data-settings-saved-name]").textContent;
+      builderStopList.replaceChildren(...stops.map((stop) =>
+        makeBuilderStop(
+          stop.name,
+          stop.kind,
+          stop.kind === "group" ? "Living Room · Kitchen" : "Individual speaker"
+        )
+      ));
+      document.querySelector("[data-builder-title]").textContent = "Edit a preset journey";
+      savePresetButton.textContent = "Save changes";
+      builderStatus.textContent = "Editing the saved route from Settings; playback has not moved.";
+      renderPresetPreview();
+      document.querySelector("[data-preset-builder]").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    });
+
+    document.querySelector("[data-settings-create]").addEventListener("click", () => {
+      editingPreset = false;
+      document.querySelector("[data-builder-title]").textContent = "Create a preset journey";
+      savePresetButton.textContent = "Save preset";
+      document.querySelector("[data-preset-builder]").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    });
+
+    renderPresetPreview();
+    updateJourney();
+  </script>
+</body>
+</html>

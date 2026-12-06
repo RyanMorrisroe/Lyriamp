@@ -30,7 +30,8 @@ fun SettingsScreen(
     viewModel: DisplayPreferencesViewModel,
     onBack: () -> Unit,
     onConnections: () -> Unit,
-    onCustomizeHome: () -> Unit = {}
+    onCustomizeHome: () -> Unit = {},
+    onJourneys: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(
@@ -81,6 +82,11 @@ fun SettingsScreen(
                 modifier = Modifier.clickable(onClick = onCustomizeHome),
                 headlineContent = { Text("Customize Home") },
                 supportingContent = { Text("Pins, dynamic sections, and layout") }
+            )
+            ListItem(
+                modifier = Modifier.clickable(onClick = onJourneys),
+                headlineContent = { Text("Journeys") },
+                supportingContent = { Text("Create and edit room routes") }
             )
             ListItem(
                 modifier = Modifier.clickable(onClick = onConnections),
