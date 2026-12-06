@@ -22,7 +22,8 @@ Lyriamp is a native Android remote controller for [Lyrion Music Server (LMS)](ht
 - Review upcoming tracks, remove them, and move them up or down in the full queue. The current track cannot be edited.
 - View current track title, artist, album, playback position, and duration.
 - Open a full-screen Now Playing view with artwork, seek, transport, volume, shuffle, repeat, and an Up next preview. Swipe the player strip up or tap the track artwork to open it.
-- Move playback from Now Playing to an individual player or saved group, or add connected rooms to the current ad-hoc group.
+- Move playback from Now Playing to an individual player or saved group, or use Multiroom to add connected rooms and remove rooms from the current group (removed rooms stop playing).
+- Remove rooms from the Players screen to separate them from group control without stopping playback or changing their queues.
 - Open the current artist's albums or album's tracks from the player; unmatched or ambiguous metadata opens global Library search.
 - Play, pause, stop, skip tracks, and seek when supported by the player.
 - Set volume, mute, shuffle mode, and repeat mode.

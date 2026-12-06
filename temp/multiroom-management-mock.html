@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyriamp - Multiroom management concept</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #f7f4f4;
+      background: #101015;
+      --muted: #aaa4ad;
+      --line: #39343d;
+      --accent: #e6b487;
+      --accent-strong: #f2c99e;
+      --screen: #19171c;
+      --panel: #242127;
+      --green: #8fc19b;
+      --danger: #e08c87;
+      --blue: #a9c7dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      background: radial-gradient(ellipse at 50% 0, #44352d36, transparent 40%), #101015;
+    }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+    .page { max-width: 1180px; margin: auto; padding: 32px 26px 56px; }
+    .eyebrow { color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+    h1 { margin: 7px 0 8px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.045em; }
+    .intro { max-width: 760px; margin: 0; color: #b7afb8; font-size: 12px; line-height: 1.6; }
+    .mock-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 8px 10px;
+      border: 1px solid #49414a;
+      border-radius: 9px;
+      color: #d3c9ce;
+      font-size: 10px;
+    }
+    .mock-note::before { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
+    .mock-grid { display: grid; grid-template-columns: repeat(2, minmax(300px, 390px)); justify-content: center; gap: 30px; margin-top: 24px; }
+    .preview-label { margin: 0 0 9px; color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .phone {
+      position: relative;
+      display: flex;
+      width: 100%;
+      height: 770px;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid #514951;
+      border-radius: 30px;
+      background: var(--screen);
+      box-shadow: 0 24px 70px #0008, inset 0 0 0 4px #211e24;
+    }
+    .status-bar { display: flex; height: 40px; flex: 0 0 40px; align-items: end; justify-content: space-between; padding: 0 22px 7px; font-size: 10px; font-weight: 750; }
+    .status-icons { color: #e8ddd7; letter-spacing: 3px; }
+    .app-bar { display: flex; height: 49px; flex: 0 0 49px; align-items: center; justify-content: space-between; padding: 0 17px; }
+    .app-title { display: flex; min-width: 0; align-items: center; gap: 8px; font-size: 14px; font-weight: 750; }
+    .back { color: var(--accent); font-size: 22px; line-height: 1; }
+    .top-action { padding: 7px 9px; border: 1px solid #514751; border-radius: 999px; background: #29252c; color: #e9d2c2; font-size: 9px; font-weight: 700; }
+    .now-content { flex: 1; padding: 8px 20px; text-align: center; }
+    .cover {
+      width: min(58%, 210px);
+      aspect-ratio: 1;
+      margin: 9px auto 16px;
+      border-radius: 17px;
+      background:
+        radial-gradient(ellipse at 63% 31%, #ecc49c 0 8%, transparent 8.5%),
+        radial-gradient(ellipse at 61% 40%, #a66d69 0 22%, transparent 22.5%),
+        linear-gradient(145deg, #d6a177 0 25%, #945e5b 26% 48%, #423c4a 49% 70%, #222b35 100%);
+      box-shadow: 0 16px 35px #0006;
+    }
+    .track-title { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -.035em; }
+    .track-artist { margin-top: 5px; color: #d0c4c6; font-size: 12px; }
+    .progress { height: 4px; margin-top: 19px; border-radius: 9px; background: #514a52; }
+    .progress span { display: block; width: 38%; height: 100%; border-radius: inherit; background: var(--accent); }
+    .times { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 9px; }
+    .transport { display: flex; align-items: center; justify-content: center; gap: 26px; margin-top: 13px; }
+    .transport span { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #f4ece9; font-size: 17px; }
+    .transport .play { width: 48px; height: 48px; background: var(--accent-strong); color: #211b1c; font-size: 20px; }
+    .now-footer { margin: 13px 20px 20px; padding: 11px; border: 1px solid #3e3740; border-radius: 12px; background: #242127; color: #c9c0c7; font-size: 9px; }
+    .scrim { position: absolute; z-index: 1; inset: 40px 0 0; background: #0c0a0c9e; }
+    .sheet {
+      position: absolute;
+      z-index: 2;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      height: 610px;
+      flex-direction: column;
+      padding: 8px 15px 13px;
+      border: 1px solid #514951;
+      border-bottom: 0;
+      border-radius: 22px 22px 0 0;
+      background: #211e24;
+      box-shadow: 0 -12px 45px #0008;
+    }
+    .handle { width: 34px; height: 4px; flex: 0 0 4px; margin: 0 auto 10px; border-radius: 9px; background: #625a62; }
+    .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sheet-heading h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+    .sheet-heading p { margin: 3px 0 0; color: var(--muted); font-size: 9px; }
+    .close {
+      display: grid;
+      width: 29px;
+      height: 29px;
+      flex: 0 0 29px;
+      place-items: center;
+      border: 1px solid #4b424b;
+      border-radius: 50%;
+      background: transparent;
+      color: #ddd3d8;
+      font-size: 16px;
+    }
+    .group-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; padding: 9px 10px; border: 1px solid #46564a; border-radius: 11px; background: #202820; }
+    .group-summary strong { display: block; font-size: 10px; }
+    .group-summary small { display: block; margin-top: 3px; color: #b2b7ae; font-size: 8px; }
+    .group-summary .count { color: #b8d5be; font-size: 9px; font-weight: 750; white-space: nowrap; }
+    .sheet-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 0 1px 5px; scrollbar-width: thin; scrollbar-color: #514751 transparent; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 12px 0 6px; color: #ded5db; font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .section-heading small { color: #aaa1a9; font-size: 8px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+    .room-list { display: grid; gap: 6px; }
+    .room-row { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid #403943; border-radius: 10px; background: #19171c; }
+    .room-row.pending-remove { border-color: #75514b; background: #302326; }
+    .room-icon { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #554b52; border-radius: 8px; color: #e7c2a8; font-size: 11px; }
+    .room-copy { min-width: 0; flex: 1; }
+    .room-name-line { display: flex; min-width: 0; align-items: center; gap: 5px; }
+    .room-name { overflow: hidden; font-size: 9px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .room-detail { display: block; overflow: hidden; margin-top: 3px; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+    .badge { flex: 0 0 auto; padding: 3px 5px; border-radius: 999px; background: #2b3c32; color: #afd0b5; font-size: 7px; font-weight: 800; white-space: nowrap; }
+    .badge.pending { background: #523a32; color: #f1c39f; }
+    .badge.offline { background: #353139; color: #aaa1a9; }
+    .row-action { min-width: 56px; padding: 6px 7px; border: 1px solid #68504a; border-radius: 8px; background: #302522; color: #f0c4a4; font-size: 8px; font-weight: 750; white-space: nowrap; }
+    .row-action.add { border-color: #4a6650; background: #243328; color: #b9d8bf; }
+    .row-action:disabled { cursor: not-allowed; opacity: .4; }
+    .sheet-footer { flex: 0 0 auto; padding-top: 9px; border-top: 1px solid #403943; }
+    .change-summary { min-height: 13px; margin-bottom: 7px; color: #b9b0b8; font-size: 8px; }
+    .primary-action { width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--accent-strong); color: #211b1c; font-size: 10px; font-weight: 800; }
+    .primary-action:disabled { cursor: not-allowed; opacity: .45; }
+    .app-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 0 16px 17px; scrollbar-width: thin; scrollbar-color: #514751 transparent; }
+    .server-card { margin: 4px 0 12px; padding: 11px 12px; border: 1px solid #403943; border-radius: 12px; background: #211e24; }
+    .server-head { display: flex; justify-content: space-between; gap: 8px; color: #aaa1a9; font-size: 8px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .server-head span:last-child { color: #acd0b2; letter-spacing: .03em; }
+    .server-name { margin-top: 5px; font-size: 11px; font-weight: 700; }
+    .server-detail { margin-top: 3px; color: var(--muted); font-size: 8px; }
+    .management-note { margin: 0 0 10px; color: #aaa1a9; font-size: 9px; line-height: 1.45; }
+    .management-section { margin-top: 13px; }
+    .management-section h3 { display: flex; justify-content: space-between; margin: 0 0 6px; color: #ded5db; font-size: 10px; }
+    .management-section h3 span { color: var(--muted); font-size: 8px; font-weight: 500; }
+    .selection-card { padding: 10px; border: 1px solid #5b4c43; border-radius: 11px; background: #2a2527; }
+    .selection-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .selection-heading strong { font-size: 11px; }
+    .selection-heading span { color: #e5c4aa; font-size: 8px; font-weight: 750; }
+    .selection-members { display: grid; gap: 5px; margin-top: 8px; }
+    .selection-members .room-row { padding: 6px 7px; }
+    .saved-group { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border: 1px solid #403943; border-radius: 10px; background: #211e24; }
+    .saved-group strong { display: block; font-size: 9px; }
+    .saved-group small { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; }
+    .saved-group .saved-count { color: #e5c4aa; font-size: 8px; font-weight: 750; white-space: nowrap; }
+    .control-button { width: 100%; margin-top: 12px; padding: 10px; border: 0; border-radius: 10px; background: var(--accent-strong); color: #211b1c; font-size: 10px; font-weight: 800; }
+    .toast { position: absolute; z-index: 4; right: 12px; bottom: 12px; left: 12px; width: fit-content; max-width: calc(100% - 24px); margin: auto; padding: 8px 11px; border: 1px solid #625047; border-radius: 999px; background: #36302e; color: #f4e3d6; font-size: 8px; box-shadow: 0 8px 26px #0007; }
+    .toast[hidden] { display: none; }
+    .plan { max-width: 810px; margin: 34px auto 0; padding: 19px; border: 1px solid #39343d; border-radius: 15px; background: #19171c; }
+    .plan h2 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+    .plan-intro { margin: 7px 0 15px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+    .plan-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; counter-reset: plan; }
+    .plan-list li { position: relative; padding-left: 29px; color: #d5cdd2; font-size: 10px; line-height: 1.5; counter-increment: plan; }
+    .plan-list li::before { position: absolute; top: 0; left: 0; display: grid; width: 19px; height: 19px; place-items: center; border-radius: 50%; background: #332b2a; color: var(--accent); content: counter(plan); font-size: 8px; font-weight: 800; }
+    .decision { margin-top: 16px; padding: 11px 12px; border-left: 2px solid var(--accent); background: #242127; color: #c7bec5; font-size: 9px; line-height: 1.55; }
+    .decision strong { color: #f1d0b4; }
+    @media (max-width: 780px) {
+      .page { padding: 25px 15px 40px; }
+      .mock-grid { grid-template-columns: minmax(0, 410px); gap: 25px; }
+      .phone { height: min(770px, 88vh); min-height: 660px; }
+    }
+    @media (max-width: 420px) {
+      .page { padding-right: 10px; padding-left: 10px; }
+      .phone { border-radius: 25px; }
+      .sheet { padding-right: 12px; padding-left: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="eyebrow">Lyriamp · multiroom management</div>
+      <h1>One group, two entry points.</h1>
+      <p class="intro">Rename the Now Playing sheet's "Add rooms" mode to "Multiroom" and let people add or remove rooms from the active group there and on the Players screen. Saved player groups remain unchanged presets.</p>
+      <div class="mock-note">Interactive HTML concept only · no app source changed</div>
+    </header>
+
+    <div class="mock-grid">
+      <section aria-label="Now Playing Multiroom sheet preview">
+        <p class="preview-label">Now Playing · Multiroom sheet</p>
+        <div class="phone">
+          <div class="status-bar"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <header class="app-bar">
+            <div class="app-title"><span class="back" aria-hidden="true">‹</span><span>Now Playing</span></div>
+            <button class="top-action" type="button">3 players</button>
+          </header>
+          <div class="now-content">
+            <div class="cover" aria-label="Album artwork placeholder"></div>
+            <h2 class="track-title">All My Friends</h2>
+            <div class="track-artist">LCD Soundsystem</div>
+            <div class="progress"><span></span></div>
+            <div class="times"><span>2:18</span><span>6:43</span></div>
+            <div class="transport" aria-label="Playback controls">
+              <span aria-hidden="true">|&lt;</span><span class="play" aria-hidden="true">II</span><span aria-hidden="true">&gt;|</span>
+            </div>
+          </div>
+          <div class="now-footer">Queue · 12 tracks</div>
+          <div class="scrim" aria-hidden="true"></div>
+          <section class="sheet" role="dialog" aria-labelledby="multiroomTitle" aria-modal="true">
+            <div class="handle" aria-hidden="true"></div>
+            <header class="sheet-heading">
+              <div>
+                <h2 id="multiroomTitle">Multiroom</h2>
+                <p>Change rooms for the current playback</p>
+              </div>
+              <button class="close" type="button" aria-label="Close Multiroom sheet">×</button>
+            </header>
+            <div class="group-summary">
+              <div><strong>Current group</strong><small id="sheetLeader">Kitchen leads playback</small></div>
+              <span id="sheetCount" class="count">3 rooms</span>
+            </div>
+            <div class="sheet-scroll">
+              <section>
+                <div class="section-heading"><span>In this group</span><small>Remove a room</small></div>
+                <div id="sheetMembers" class="room-list"></div>
+              </section>
+              <section>
+                <div class="section-heading"><span>Available rooms</span><small>Add to this group</small></div>
+                <div id="sheetAvailable" class="room-list"></div>
+              </section>
+            </div>
+            <footer class="sheet-footer">
+              <div id="changeSummary" class="change-summary" role="status" aria-live="polite">No pending changes</div>
+              <button id="applyChanges" class="primary-action" type="button" disabled>Apply changes</button>
+            </footer>
+          </section>
+          <div id="sheetToast" class="toast" role="status" aria-live="polite" hidden></div>
+        </div>
+      </section>
+
+      <section aria-label="Players screen preview">
+        <p class="preview-label">Players · current selection</p>
+        <div class="phone">
+          <div class="status-bar"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+          <header class="app-bar">
+            <div class="app-title"><span class="back" aria-hidden="true">‹</span><span>Players</span></div>
+            <button class="top-action" type="button">Servers</button>
+          </header>
+          <div class="app-scroll">
+            <section class="server-card">
+              <div class="server-head"><span>Current LMS server</span><span>Connected</span></div>
+              <div class="server-name">Den · Lyrion Music Server</div>
+              <div class="server-detail">lms.home · 4 players</div>
+            </section>
+            <section class="management-section">
+              <h3>Saved groups <span>Presets are not changed here</span></h3>
+              <div class="saved-group">
+                <div><strong>Downstairs</strong><small>Kitchen · Bathroom</small></div>
+                <span class="saved-count">2 rooms</span>
+              </div>
+            </section>
+            <section class="management-section">
+              <h3>Current selection <span id="managementCount">3 rooms</span></h3>
+              <div class="selection-card">
+                <div class="selection-heading"><strong>Active multiroom group</strong><span id="managementLeader">Kitchen leads</span></div>
+                <div id="managementMembers" class="selection-members"></div>
+              </div>
+            </section>
+            <section class="management-section">
+              <h3>Players <span>Add connected rooms to this group</span></h3>
+              <p class="management-note">Membership buttons edit the current group. Saved groups stay as presets.</p>
+              <div id="managementAvailable" class="room-list"></div>
+            </section>
+            <button id="controlGroup" class="control-button" type="button">Control 3 rooms</button>
+          </div>
+          <div id="managementToast" class="toast" role="status" aria-live="polite" hidden></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="plan" aria-labelledby="planTitle">
+      <h2 id="planTitle">Implementation plan</h2>
+      <p class="plan-intro">The two screens manage the same active, ad-hoc group. Neither screen edits saved group presets.</p>
+      <ol class="plan-list">
+        <li>Rename the Add rooms mode and its copy to Multiroom.</li>
+        <li>In the sheet, show current members with Remove actions and connected non-members with Add actions. Stage edits and apply them together from the fixed footer.</li>
+        <li>On Players, add explicit membership controls while preserving the existing room-selection and saved-group flows.</li>
+        <li>In Multiroom, apply the exact target group, verify the retained playback group, then stop removed rooms. On Players, reconcile membership without stopping playback or changing queues.</li>
+        <li>Add focused tests for add/remove combinations, leader removal, the one-room minimum, and both UI entry points.</li>
+      </ol>
+      <div class="decision">
+        <strong>Confirmed behavior:</strong> both surfaces promote a remaining room if the current leader is removed and keep at least one room in the group. Multiroom stops rooms after removing them; Players only removes a room from group control, leaving its playback and queue unchanged.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const rooms = [
+      { id: "kitchen", name: "Kitchen", model: "Squeezebox Radio", connected: true },
+      { id: "front-room", name: "Front Room Hyperboom", model: "Squeezebox", connected: true },
+      { id: "bathroom", name: "Bathroom", model: "Squeezebox Boom", connected: true },
+      { id: "office", name: "Office", model: "Squeezebox Radio", connected: true },
+      { id: "patio", name: "Patio", model: "Squeezebox Boom", connected: false }
+    ];
+    let members = ["kitchen", "front-room", "bathroom"];
+    let leaderId = "kitchen";
+    const pendingAdds = new Set();
+    const pendingRemovals = new Set();
+    let toastTimer;
+
+    function roomFor(id) {
+      return rooms.find(room => room.id === id);
+    }
+
+    function makeElement(tag, className, text) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (text !== undefined) element.textContent = text;
+      return element;
+    }
+
+    function makeRoomRow(room, action, options = {}) {
+      const row = makeElement("div", `room-row${options.pending ? " pending-remove" : ""}`);
+      const icon = makeElement("span", "room-icon", "S");
+      icon.setAttribute("aria-hidden", "true");
+      row.append(icon);
+
+      const copy = makeElement("div", "room-copy");
+      const nameLine = makeElement("div", "room-name-line");
+      nameLine.append(makeElement("span", "room-name", room.name));
+      if (options.leader) nameLine.append(makeElement("span", "badge", "Leader"));
+      if (options.pending) nameLine.append(makeElement("span", "badge pending", "Will remove"));
+      if (!room.connected) nameLine.append(makeElement("span", "badge offline", "Offline"));
+      copy.append(nameLine, makeElement("small", "room-detail", room.model));
+      row.append(copy);
+
+      if (action) {
+        const button = makeElement("button", `row-action${action.style ? ` ${action.style}` : ""}`, action.label);
+        button.type = "button";
+        button.disabled = Boolean(action.disabled);
+        button.setAttribute("aria-label", action.ariaLabel);
+        button.addEventListener("click", action.onClick);
+        row.append(button);
+      }
+      return row;
+    }
+
+    function effectiveMembers() {
+      return members.filter(id => !pendingRemovals.has(id)).concat([...pendingAdds]);
+    }
+
+    function showToast(id, message) {
+      const toast = document.getElementById(id);
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 2400);
+    }
+
+    function renderSheet() {
+      const effective = effectiveMembers();
+      const nextLeader = effective.includes(leaderId) ? leaderId : effective[0];
+      const membersList = document.getElementById("sheetMembers");
+      const availableList = document.getElementById("sheetAvailable");
+      membersList.replaceChildren();
+      availableList.replaceChildren();
+
+      for (const id of members) {
+        const room = roomFor(id);
+        const pending = pendingRemovals.has(id);
+        const remainingCount = effective.length;
+        membersList.append(makeRoomRow(room, {
+          label: pending ? "Undo" : "Remove",
+          style: pending ? "add" : "",
+          disabled: !pending && remainingCount <= 1,
+          ariaLabel: pending ? `Keep ${room.name} in group` : `Remove ${room.name} from group`,
+          onClick: () => {
+            if (pending) pendingRemovals.delete(id);
+            else pendingRemovals.add(id);
+            renderAll();
+          }
+        }, { leader: id === leaderId && !pending, pending }));
+      }
+
+      for (const room of rooms.filter(candidate => !members.includes(candidate.id))) {
+        const pending = pendingAdds.has(room.id);
+        availableList.append(makeRoomRow(room, {
+          label: pending ? "Undo" : "Add",
+          style: "add",
+          disabled: !room.connected,
+          ariaLabel: pending ? `Remove ${room.name} from pending additions` : `Add ${room.name} to group`,
+          onClick: () => {
+            if (pending) pendingAdds.delete(room.id);
+            else pendingAdds.add(room.id);
+            renderAll();
+          }
+        }, { leader: room.id === nextLeader && pending }));
+      }
+
+      const pendingCount = pendingAdds.size + pendingRemovals.size;
+      const remainingNow = effective.length;
+      document.getElementById("sheetCount").textContent =
+        pendingCount ? `${members.length} now · ${remainingNow} after` : `${members.length} rooms`;
+      document.getElementById("sheetLeader").textContent =
+        nextLeader ? `${roomFor(nextLeader).name} leads playback${nextLeader !== leaderId ? " after apply" : ""}` : "Choose at least one room";
+      document.getElementById("changeSummary").textContent = pendingCount
+        ? `${pendingAdds.size} to add · ${pendingRemovals.size} to remove`
+        : "No pending changes";
+      const applyButton = document.getElementById("applyChanges");
+      applyButton.disabled = pendingCount === 0 || remainingNow === 0;
+      applyButton.textContent = pendingCount
+        ? `Apply ${pendingCount} ${pendingCount === 1 ? "change" : "changes"}`
+        : "Apply changes";
+    }
+
+    function renderManagement() {
+      const memberList = document.getElementById("managementMembers");
+      const availableList = document.getElementById("managementAvailable");
+      memberList.replaceChildren();
+      availableList.replaceChildren();
+
+      for (const id of members) {
+        const room = roomFor(id);
+        memberList.append(makeRoomRow(room, {
+          label: "Remove",
+          ariaLabel: `Remove ${room.name} from group`,
+          disabled: members.length <= 1,
+          onClick: () => {
+            members = members.filter(memberId => memberId !== id);
+            if (leaderId === id) leaderId = members[0];
+            renderAll();
+            showToast("managementToast", `${room.name} removed from the group`);
+          }
+        }, { leader: id === leaderId }));
+      }
+
+      for (const room of rooms.filter(candidate => !members.includes(candidate.id))) {
+        availableList.append(makeRoomRow(room, {
+          label: "Add",
+          style: "add",
+          ariaLabel: `Add ${room.name} to group`,
+          disabled: !room.connected,
+          onClick: () => {
+            members = [...members, room.id];
+            if (!leaderId) leaderId = room.id;
+            renderAll();
+            showToast("managementToast", `${room.name} added to the group`);
+          }
+        }));
+      }
+
+      document.getElementById("managementCount").textContent =
+        `${members.length} ${members.length === 1 ? "room" : "rooms"}`;
+      document.getElementById("managementLeader").textContent =
+        leaderId ? `${roomFor(leaderId).name} leads` : "No leader";
+      document.getElementById("controlGroup").textContent =
+        `Control ${members.length} ${members.length === 1 ? "room" : "rooms"}`;
+    }
+
+    function renderAll() {
+      renderSheet();
+      renderManagement();
+    }
+
+    document.getElementById("applyChanges").addEventListener("click", () => {
+      members = members
+        .filter(id => !pendingRemovals.has(id))
+        .concat([...pendingAdds].filter(id => !members.includes(id)));
+      if (!members.includes(leaderId)) leaderId = members[0];
+      pendingAdds.clear();
+      pendingRemovals.clear();
+      renderAll();
+      showToast("sheetToast", "Multiroom group updated");
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

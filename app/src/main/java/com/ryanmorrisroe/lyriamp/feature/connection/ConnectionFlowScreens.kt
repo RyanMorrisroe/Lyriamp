@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -386,6 +387,14 @@ fun PlayerSelectionScreen(
     onChangeServer: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.activeConnection, state.players) {
+        if (state.activeConnection != null && state.players.any(LmsPlayer::connected)) {
+            while (true) {
+                viewModel.refreshPlayerStatuses()
+                delay(5_000)
+            }
+        }
+    }
     var isBuildingGroup by remember { mutableStateOf(false) }
     var revealedDeleteGroupId by remember { mutableStateOf<String?>(null) }
     var groupToDelete by remember { mutableStateOf<SavedLmsPlayerGroup?>(null) }
@@ -505,7 +514,11 @@ fun PlayerSelectionScreen(
                     groupPlayers.forEach { player ->
                         GroupBuilderPlayerItem(
                             player = player,
-                            subtitle = playerSubtitle(player, state.playerStatusesById[player.id], player.id in state.playerStatusErrorIds),
+                            subtitle = playerStatusSubtitle(
+                                player,
+                                state.playerStatusesById[player.id],
+                                player.id in state.playerStatusErrorIds
+                            ),
                             addToGroup = false,
                             onDragMoved = { id, position ->
                                 draggedPlayerId = id
@@ -560,7 +573,11 @@ fun PlayerSelectionScreen(
                     availablePlayers.forEach { player ->
                         GroupBuilderPlayerItem(
                             player = player,
-                            subtitle = playerSubtitle(player, state.playerStatusesById[player.id], player.id in state.playerStatusErrorIds),
+                            subtitle = playerStatusSubtitle(
+                                player,
+                                state.playerStatusesById[player.id],
+                                player.id in state.playerStatusErrorIds
+                            ),
                             addToGroup = true,
                             onDragMoved = { id, position ->
                                 draggedPlayerId = id
@@ -863,7 +880,9 @@ fun PlayerSelectionScreen(
                                 shape
                             )
                             .clickable(
-                                enabled = player.connected && !state.isApplyingPlayerSelection
+                                enabled = player.connected &&
+                                    !state.isApplyingPlayerSelection &&
+                                    !state.isTransferringPlayback
                             ) {
                                 viewModel.selectPlayer(player.id) { onPlayerSelected(player) }
                             },
@@ -879,12 +898,37 @@ fun PlayerSelectionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             when {
-                                selected -> Text(
-                                    "Selected",
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                selected -> Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Selected",
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.removePlayerFromCurrentSelection(player.id)
+                                        },
+                                        enabled = state.selectedPlayerIds.size > 1 &&
+                                            !state.isApplyingPlayerSelection &&
+                                            !state.isTransferringPlayback,
+                                        modifier = Modifier
+                                            .testTag("player-selection-remove-${player.id}")
+                                            .semantics {
+                                                contentDescription = if (
+                                                    state.selectedPlayerIds.size > 1
+                                                ) {
+                                                    "Remove ${player.name} from current group"
+                                                } else {
+                                                    "Keep at least one room in the group"
+                                                }
+                                            }
+                                    ) {
+                                        Text("Remove")
+                                    }
+                                }
                                 player.connected -> PlayerDragHandle(
                                     player = player,
                                     enabled = !state.isApplyingPlayerSelection,
@@ -924,7 +968,7 @@ fun PlayerSelectionScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    playerSubtitle(
+                                    playerStatusSubtitle(
                                         player,
                                         state.playerStatusesById[player.id],
                                         player.id in state.playerStatusErrorIds
@@ -1001,7 +1045,7 @@ fun PlayerSelectionScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                playerSubtitle(
+                                playerStatusSubtitle(
                                     draggedPlayer,
                                     state.playerStatusesById[draggedPlayer.id],
                                     draggedPlayer.id in state.playerStatusErrorIds
@@ -1134,20 +1178,6 @@ private fun DragHandleGlyph() {
             }
         }
     }
-}
-
-private fun playerSubtitle(
-    player: LmsPlayer,
-    status: com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerStatus?,
-    failed: Boolean
-): String = when {
-    !player.connected -> "Offline"
-    failed -> "Could not read current track"
-    status == null -> "Loading current track..."
-    else -> listOfNotNull(
-        status.title?.takeIf(String::isNotBlank),
-        status.artist?.takeIf(String::isNotBlank)
-    ).joinToString(" · ").ifBlank { "Nothing is playing" }
 }
 
 private fun Modifier.playerDragSource(

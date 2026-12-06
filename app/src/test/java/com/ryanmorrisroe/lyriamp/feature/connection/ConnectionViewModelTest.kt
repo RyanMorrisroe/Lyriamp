@@ -1487,7 +1487,7 @@ class ConnectionViewModelTest {
     }
 
     @Test
-    fun addingRoomsKeepsTheLeaderAndDoesNotUnsyncTheOtherGroupMembers() {
+    fun updatingMultiroomGroupAddsRoomsAndKeepsTheLeader() {
         runViewModelTest {
             val players = listOf(
                 LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
@@ -1521,7 +1521,7 @@ class ConnectionViewModelTest {
             remote.groups += mutableListOf("cc:dd", "ee:ff")
             remote.events.clear()
 
-            viewModel.addRoomsToCurrentGroup(listOf("cc:dd"))
+            viewModel.updateCurrentMultiroomGroup(listOf("aa:bb", "cc:dd"))
             advanceUntilIdle()
 
             assertEquals(listOf("sync:aa:bb:cc:dd"), remote.events.filter { it.startsWith("sync:") })
@@ -1529,6 +1529,179 @@ class ConnectionViewModelTest {
             assertEquals(listOf("aa:bb", "cc:dd"), viewModel.uiState.value.selectedPlayerIds)
             assertEquals("aa:bb", viewModel.uiState.value.selectedPlayerId)
             assertEquals(listOf("aa:bb", "cc:dd"), remote.groups.single())
+        }
+    }
+
+    @Test
+    fun updatingMultiroomGroupStopsRemovedRoomsAfterDetachingThem() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Kitchen", "Squeezebox", true, true),
+                LmsPlayer("ee:ff", "Bedroom", "Squeezebox", true, true)
+            )
+            val status = LmsPlayerStatus(
+                LmsPlaybackMode.PLAYING,
+                "Current track",
+                "Artist",
+                "Album",
+                24.0,
+                180.0,
+                true,
+                trackId = "track-1"
+            )
+            val remote = TransferPlayerRemoteGateway(players.associate { it.id to status })
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                remote
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+            remote.groups += mutableListOf("aa:bb", "cc:dd", "ee:ff")
+            remote.events.clear()
+
+            viewModel.updateCurrentMultiroomGroup(listOf("aa:bb", "ee:ff"))
+            advanceUntilIdle()
+
+            val removedRoomDetached = remote.events.indexOf("unsync:cc:dd")
+            val removedRoomStopped = remote.events.indexOf("stop:cc:dd")
+            assertTrue(removedRoomDetached >= 0)
+            assertTrue(removedRoomStopped > removedRoomDetached)
+            assertTrue(remote.events.none { it == "stop:aa:bb" || it == "stop:ee:ff" })
+            assertEquals(listOf("aa:bb", "ee:ff"), remote.groups.single())
+            assertEquals(listOf("aa:bb", "ee:ff"), viewModel.uiState.value.selectedPlayerIds)
+            assertEquals(
+                LmsPlaybackMode.STOPPED,
+                viewModel.uiState.value.playerStatusesById["cc:dd"]?.mode
+            )
+            assertNull(viewModel.uiState.value.playbackTransferErrorMessage)
+        }
+    }
+
+    @Test
+    fun updatingMultiroomGroupPromotesAndStopsTheRemovedLeader() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Kitchen", "Squeezebox", true, true),
+                LmsPlayer("ee:ff", "Bedroom", "Squeezebox", true, true)
+            )
+            val status = LmsPlayerStatus(
+                LmsPlaybackMode.PLAYING,
+                "Current track",
+                "Artist",
+                "Album",
+                24.0,
+                180.0,
+                true,
+                trackId = "track-1"
+            )
+            val remote = TransferPlayerRemoteGateway(players.associate { it.id to status })
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                remote
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+            remote.groups += mutableListOf("aa:bb", "cc:dd", "ee:ff")
+            remote.events.clear()
+
+            viewModel.updateCurrentMultiroomGroup(listOf("cc:dd", "ee:ff"))
+            advanceUntilIdle()
+
+            val oldLeaderDetached = remote.events.indexOf("unsync:aa:bb")
+            val oldLeaderStopped = remote.events.indexOf("stop:aa:bb")
+            assertTrue(oldLeaderDetached >= 0)
+            assertTrue(oldLeaderStopped > oldLeaderDetached)
+            assertTrue(remote.events.none { it == "stop:cc:dd" || it == "stop:ee:ff" })
+            assertEquals(listOf("cc:dd", "ee:ff"), remote.groups.single())
+            assertEquals("cc:dd", viewModel.uiState.value.selectedPlayerId)
+            assertEquals(listOf("cc:dd", "ee:ff"), viewModel.uiState.value.selectedPlayerIds)
+        }
+    }
+
+    @Test
+    fun refreshingPlayerStatusesUpdatesEveryConnectedPlayer() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Kitchen", "Squeezebox", true, true)
+            )
+            val playingStatus = LmsPlayerStatus(
+                LmsPlaybackMode.PLAYING,
+                "Current track",
+                "Artist",
+                "Album",
+                24.0,
+                180.0,
+                true,
+                trackId = "track-1"
+            )
+            val statuses = mutableMapOf(
+                "aa:bb" to playingStatus,
+                "cc:dd" to playingStatus
+            )
+            val remote = TransferPlayerRemoteGateway(statuses)
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                remote
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            statuses["cc:dd"] = playingStatus.copy(mode = LmsPlaybackMode.STOPPED)
+            viewModel.refreshPlayerStatuses()
+
+            assertEquals(
+                LmsPlaybackMode.STOPPED,
+                viewModel.uiState.value.playerStatusesById["cc:dd"]?.mode
+            )
+            assertEquals(
+                LmsPlaybackMode.PLAYING,
+                viewModel.uiState.value.playerStatusesById["aa:bb"]?.mode
+            )
+        }
+    }
+
+    @Test
+    fun removingTheLastPlayerFromCurrentSelectionIsRejected() {
+        runViewModelTest {
+            val remote = TransferPlayerRemoteGateway(
+                mapOf(
+                    "aa:bb" to LmsPlayerStatus(
+                        LmsPlaybackMode.PLAYING,
+                        "Current track",
+                        "Artist",
+                        "Album",
+                        24.0,
+                        180.0,
+                        true,
+                        trackId = "track-1"
+                    )
+                )
+            )
+            val viewModel = connectedViewModel(remote)
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+            remote.events.clear()
+
+            viewModel.removePlayerFromCurrentSelection("aa:bb")
+            advanceUntilIdle()
+
+            assertTrue(remote.events.isEmpty())
+            assertEquals(listOf("aa:bb"), viewModel.uiState.value.selectedPlayerIds)
+            assertEquals("At least one room must remain in the group.", viewModel.uiState.value.playerGroupErrorMessage)
         }
     }
 
@@ -1923,6 +2096,7 @@ class ConnectionViewModelTest {
     ) : TestPlayerRemoteGateway() {
         val groups = mutableListOf<MutableList<String>>()
         val events = mutableListOf<String>()
+        private val stoppedPlayerIds = mutableSetOf<String>()
 
         override suspend fun getPlayerStatus(
             connection: LmsServerConnection,
@@ -1931,7 +2105,9 @@ class ConnectionViewModelTest {
             val leaderPlayerId = groups.firstOrNull { playerId in it }?.firstOrNull()
             val status = statusByPlayerId[playerId] ?: statusByPlayerId[leaderPlayerId ?: playerId]
                 ?: error("No playback status for $playerId")
-            val resolvedStatus = if (playerId in neverStartPlayerIds) {
+            val resolvedStatus = if (
+                playerId in neverStartPlayerIds || playerId in stoppedPlayerIds
+            ) {
                 status.copy(mode = LmsPlaybackMode.STOPPED)
             } else {
                 status
@@ -1975,7 +2151,10 @@ class ConnectionViewModelTest {
             playerId: String,
             command: LmsPlayerCommand
         ) {
-            if (command == LmsPlayerCommand.Stop) events += "stop:$playerId"
+            if (command == LmsPlayerCommand.Stop) {
+                events += "stop:$playerId"
+                stoppedPlayerIds += playerId
+            }
         }
     }
 

@@ -139,6 +139,14 @@ fun NowPlayingScreen(
         currentPlayerName ?: "Players"
     }
     var isDestinationSheetOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(isDestinationSheetOpen, connectionState.activeConnection) {
+        if (isDestinationSheetOpen && connectionState.activeConnection != null) {
+            while (true) {
+                connectionViewModel.refreshPlayerStatuses()
+                delay(5_000)
+            }
+        }
+    }
     val scrollState = rememberScrollState()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -513,8 +521,8 @@ fun NowPlayingScreen(
                         isDestinationSheetOpen = false
                     }
                 },
-                onAddRooms = { playerIds ->
-                    connectionViewModel.addRoomsToCurrentGroup(playerIds) {
+                onUpdateMultiroom = { playerIds ->
+                    connectionViewModel.updateCurrentMultiroomGroup(playerIds) {
                         isDestinationSheetOpen = false
                     }
                 }

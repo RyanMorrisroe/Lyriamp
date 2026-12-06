@@ -3,6 +3,7 @@ package com.ryanmorrisroe.lyriamp.feature.player
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -238,6 +239,9 @@ class NowPlayingScreenTest {
             LmsPlayer("player-3", "Bedroom", "Test", true, true)
         )
         val viewModel = connectedViewModel(compose, remote, players)
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.playerStatusesById.keys.containsAll(players.map(LmsPlayer::id))
+        }
 
         compose.setContent {
             LyriampTheme(dynamicColor = false) {
@@ -257,10 +261,12 @@ class NowPlayingScreenTest {
         compose.onNodeWithContentDescription("Transfer playback").performClick()
         compose.onNodeWithText("Playback destination").assertExists()
         compose.onNodeWithTag("playback-transfer-action").assertIsDisplayed()
-        compose.onNodeWithTag("playback-transfer-add-tab").performClick()
-        compose.onNodeWithTag("playback-add-room-Kitchen").performClick()
-        compose.onNodeWithTag("playback-add-room-Bedroom").performClick()
-        compose.onNodeWithText("Add 2 rooms").performClick()
+        compose.onNodeWithTag("playback-transfer-multiroom-tab").performClick()
+        compose.onNodeWithTag("playback-multiroom-room-Kitchen")
+            .assertTextContains("Current Track")
+        compose.onNodeWithTag("playback-multiroom-room-Kitchen").performClick()
+        compose.onNodeWithTag("playback-multiroom-room-Bedroom").performClick()
+        compose.onNodeWithText("Update multiroom (3)").performClick()
         compose.waitUntil(5_000) {
             viewModel.uiState.value.selectedPlayerIds == listOf("player-1", "player-2", "player-3") &&
                 !viewModel.uiState.value.isTransferringPlayback
@@ -270,6 +276,55 @@ class NowPlayingScreenTest {
         compose.onNodeWithText("3 players").assertIsDisplayed()
         compose.onNodeWithText("Living Room + Kitchen + Bedroom").assertDoesNotExist()
         compose.onNodeWithText("Playback destination").assertDoesNotExist()
+    }
+
+    @Test
+    fun multiroomSheetRemovesAndStopsAPlayerRemovedFromTheGroup() {
+        val remote = FakePlayerRemoteGateway()
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Kitchen", "Test", true, true)
+        )
+        val viewModel = connectedViewModel(compose, remote, players)
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerId == "player-1" &&
+                !viewModel.uiState.value.isApplyingPlayerSelection
+        }
+        viewModel.addPlayerToCurrentSelection("player-2")
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerIds == listOf("player-1", "player-2")
+        }
+
+        compose.setContent {
+            LyriampTheme(dynamicColor = false) {
+                NowPlayingScreen(
+                    player = null,
+                    connectionViewModel = viewModel,
+                    onBack = {},
+                    onOpenPlayers = {},
+                    onAddToQueue = {},
+                    onOpenQueue = {},
+                    onOpenArtist = {},
+                    onOpenAlbum = {}
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Transfer playback").performClick()
+        compose.onNodeWithTag("playback-transfer-multiroom-tab").performClick()
+        compose.onNodeWithTag("playback-multiroom-room-Kitchen").performClick()
+        compose.onNodeWithText("Update multiroom (1)").performClick()
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerIds == listOf("player-1") &&
+                !viewModel.uiState.value.isTransferringPlayback
+        }
+
+        assertEquals(listOf("player-2"), remote.stoppedPlayers.toList())
+        assertEquals("player-1", viewModel.uiState.value.selectedPlayerId)
+        compose.onNodeWithContentDescription("Transfer playback").performClick()
+        compose.onNodeWithTag("playback-transfer-multiroom-tab").performClick()
+        compose.onNodeWithTag("playback-multiroom-room-Kitchen")
+            .assertTextContains("Not playing")
     }
 
     @Test
@@ -397,6 +452,7 @@ class NowPlayingScreenTest {
         )
         val moves = CopyOnWriteArrayList<Pair<Int, Int>>()
         val jumps = CopyOnWriteArrayList<Int>()
+        val stoppedPlayers = CopyOnWriteArrayList<String>()
         private val syncGroups = mutableListOf<MutableList<String>>()
         private var currentIndex = 0
 
@@ -404,7 +460,7 @@ class NowPlayingScreenTest {
             connection: LmsServerConnection,
             playerId: String
         ) = LmsPlayerStatus(
-            mode = LmsPlaybackMode.PLAYING,
+            mode = if (playerId in stoppedPlayers) LmsPlaybackMode.STOPPED else LmsPlaybackMode.PLAYING,
             title = queue.getOrNull(currentIndex)?.title ?: "Current Track",
             artist = null,
             album = null,
@@ -499,9 +555,13 @@ class NowPlayingScreenTest {
             playerId: String,
             command: LmsPlayerCommand
         ) {
-            if (command is LmsPlayerCommand.JumpTo) {
-                jumps += command.playlistIndex
-                currentIndex = command.playlistIndex
+            when (command) {
+                is LmsPlayerCommand.JumpTo -> {
+                    jumps += command.playlistIndex
+                    currentIndex = command.playlistIndex
+                }
+                LmsPlayerCommand.Stop -> stoppedPlayers += playerId
+                else -> Unit
             }
         }
     }

@@ -38,15 +38,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionUiState
+import com.ryanmorrisroe.lyriamp.feature.connection.playerStatusSubtitle
 
 private enum class PlaybackDestinationMode {
     MOVE,
-    ADD
+    MULTIROOM
 }
-
 private sealed interface PlaybackDestination {
     data class Player(val id: String, val name: String) : PlaybackDestination
     data class Group(val id: String, val name: String, val playerIds: List<String>) :
@@ -60,11 +59,20 @@ fun PlaybackDestinationSheet(
     onDismiss: () -> Unit,
     onMoveToPlayer: (String) -> Unit,
     onMoveToGroup: (String) -> Unit,
-    onAddRooms: (List<String>) -> Unit
+    onUpdateMultiroom: (List<String>) -> Unit
 ) {
     var mode by remember { mutableStateOf(PlaybackDestinationMode.MOVE) }
     var selectedDestination by remember { mutableStateOf<PlaybackDestination?>(null) }
-    var selectedRoomIds by remember { mutableStateOf(emptySet<String>()) }
+    val currentRoomIds = state.selectedPlayerIds.ifEmpty {
+        listOfNotNull(state.selectedPlayerId)
+    }.toSet()
+    var selectedRoomIds by remember(
+        state.activeConnection,
+        state.selectedPlayerId,
+        state.selectedPlayerIds
+    ) {
+        mutableStateOf(currentRoomIds)
+    }
     val isBusy = state.isTransferringPlayback || state.isApplyingPlayerSelection
     val connectedIds = state.players.filter(LmsPlayer::connected).map(LmsPlayer::id).toSet()
     val currentLeaderName = state.players
@@ -130,14 +138,13 @@ fun PlaybackDestinationSheet(
                         modifier = Modifier.testTag("playback-transfer-move-tab")
                     )
                     FilterChip(
-                        selected = mode == PlaybackDestinationMode.ADD,
+                        selected = mode == PlaybackDestinationMode.MULTIROOM,
                         onClick = {
-                            mode = PlaybackDestinationMode.ADD
+                            mode = PlaybackDestinationMode.MULTIROOM
                             selectedDestination = null
-                            selectedRoomIds = emptySet()
                         },
-                        label = { Text("Add rooms") },
-                        modifier = Modifier.testTag("playback-transfer-add-tab")
+                        label = { Text("Multiroom") },
+                        modifier = Modifier.testTag("playback-transfer-multiroom-tab")
                     )
                 }
 
@@ -154,7 +161,7 @@ fun PlaybackDestinationSheet(
                             if (mode == PlaybackDestinationMode.MOVE) {
                                 "Playing in $currentGroupName"
                             } else {
-                                "Add rooms to $currentGroupName"
+                                "Multiroom group: $currentGroupName"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
@@ -164,7 +171,7 @@ fun PlaybackDestinationSheet(
                             if (mode == PlaybackDestinationMode.MOVE) {
                                 "$currentLeaderName leads"
                             } else {
-                                "$currentLeaderName remains the leader"
+                                "$currentLeaderName remains the leader when possible"
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall,
@@ -190,7 +197,11 @@ fun PlaybackDestinationSheet(
                         val destination = PlaybackDestination.Player(player.id, player.name)
                         DestinationRadioRow(
                             title = player.name,
-                            subtitle = playerSubtitle(player, state),
+                            subtitle = playerStatusSubtitle(
+                                player,
+                                state.playerStatusesById[player.id],
+                                player.id in state.playerStatusErrorIds
+                            ),
                             selected = selectedDestination == destination,
                             enabled = player.connected && !isBusy,
                             onClick = { selectedDestination = destination }
@@ -226,21 +237,27 @@ fun PlaybackDestinationSheet(
                         }
                     }
                 } else {
-                    val availablePlayers = state.players.filter {
-                        it.connected && it.id !in state.selectedPlayerIds
+                    val multiroomPlayers = state.players.filter {
+                        it.connected || it.id in selectedRoomIds
                     }
-                    if (availablePlayers.isEmpty()) {
+                    if (multiroomPlayers.isEmpty()) {
                         Text(
-                            "No other connected players are available.",
+                            "No connected rooms are available.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        availablePlayers.forEach { player ->
+                        multiroomPlayers.forEach { player ->
+                            val checked = player.id in selectedRoomIds
                             DestinationCheckboxRow(
                                 title = player.name,
-                                subtitle = playerSubtitle(player, state),
-                                checked = player.id in selectedRoomIds,
-                                enabled = !isBusy,
+                                subtitle = playerStatusSubtitle(
+                                    player,
+                                    state.playerStatusesById[player.id],
+                                    player.id in state.playerStatusErrorIds
+                                ),
+                                checked = checked,
+                                enabled = !isBusy && player.connected &&
+                                    (!checked || selectedRoomIds.size > 1),
                                 onCheckedChange = { checked ->
                                     selectedRoomIds = if (checked) {
                                         selectedRoomIds + player.id
@@ -250,6 +267,11 @@ fun PlaybackDestinationSheet(
                                 }
                             )
                         }
+                        Text(
+                            "Removed rooms will stop playing. Keep at least one room in the group.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
@@ -272,8 +294,8 @@ fun PlaybackDestinationSheet(
                 }
                 Button(
                     onClick = {
-                        if (mode == PlaybackDestinationMode.ADD) {
-                            onAddRooms(selectedRoomIds.toList())
+                        if (mode == PlaybackDestinationMode.MULTIROOM) {
+                            onUpdateMultiroom(selectedRoomIds.toList())
                         } else {
                             when (val destination = selectedDestination) {
                                 is PlaybackDestination.Player -> onMoveToPlayer(destination.id)
@@ -284,7 +306,8 @@ fun PlaybackDestinationSheet(
                     },
                     enabled = !isBusy && when (mode) {
                         PlaybackDestinationMode.MOVE -> selectedDestination != null
-                        PlaybackDestinationMode.ADD -> selectedRoomIds.isNotEmpty()
+                        PlaybackDestinationMode.MULTIROOM ->
+                            selectedRoomIds.isNotEmpty() && selectedRoomIds != currentRoomIds
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -302,10 +325,10 @@ fun PlaybackDestinationSheet(
                             isBusy -> if (mode == PlaybackDestinationMode.MOVE) {
                                 "Moving playback..."
                             } else {
-                                "Adding rooms..."
+                                "Updating multiroom..."
                             }
-                            mode == PlaybackDestinationMode.ADD ->
-                                "Add ${selectedRoomIds.size} ${if (selectedRoomIds.size == 1) "room" else "rooms"}"
+                            mode == PlaybackDestinationMode.MULTIROOM ->
+                                "Update multiroom (${selectedRoomIds.size})"
                             selectedDestination is PlaybackDestination.Player ->
                                 "Move playback to ${(selectedDestination as PlaybackDestination.Player).name}"
                             selectedDestination is PlaybackDestination.Group ->
@@ -380,7 +403,7 @@ private fun DestinationCheckboxRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .testTag("playback-add-room-$title"),
+            .testTag("playback-multiroom-room-$title"),
         shape = RoundedCornerShape(12.dp),
         color = if (checked) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.surface
@@ -406,16 +429,4 @@ private fun DestinationCheckboxRow(
             }
         }
     }
-}
-
-private fun playerSubtitle(player: LmsPlayer, state: ConnectionUiState): String {
-    if (!player.connected) return "Offline"
-    val mode = state.playerStatusesById[player.id]?.mode ?: return "Connected"
-    val playbackLabel = when (mode) {
-        LmsPlaybackMode.PLAYING -> "Playing"
-        LmsPlaybackMode.PAUSED -> "Paused"
-        LmsPlaybackMode.STOPPED -> "Not playing"
-        LmsPlaybackMode.UNKNOWN -> "Connected"
-    }
-    return "Connected · $playbackLabel"
 }
