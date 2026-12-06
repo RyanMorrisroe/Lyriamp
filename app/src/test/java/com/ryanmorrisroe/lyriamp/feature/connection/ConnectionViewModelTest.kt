@@ -79,6 +79,19 @@ class ConnectionViewModelTest {
             assertEquals("listener", viewModel.uiState.value.username)
             assertEquals("private-password", viewModel.uiState.value.password)
 
+            viewModel.onHostChanged("edited.local")
+            viewModel.onPortChanged("9100")
+            viewModel.onServerNameChanged("Edited Server")
+            viewModel.updateServer(savedProfile.id)
+            advanceUntilIdle()
+
+            assertEquals("Server changes saved.", viewModel.uiState.value.savedServerMessage)
+            assertEquals("Edited Server", viewModel.uiState.value.savedServers.single().name)
+            assertEquals(
+                LmsServerConnection("edited.local", 9100, true, "listener", "private-password"),
+                savedServerRepository.getConnection(savedProfile.id)
+            )
+
             viewModel.removeSavedServer(savedProfile.id)
             advanceUntilIdle()
 
@@ -103,6 +116,33 @@ class ConnectionViewModelTest {
                 "Local network access is required to contact your LMS server.",
                 viewModel.uiState.value.errorMessage
             )
+        }
+    }
+
+    @Test
+    fun updatingServerValidatesInputAndReportsMissingProfile() {
+        runViewModelTest {
+            val repository = FakeSavedServerRepository()
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 0) },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = repository
+            )
+
+            viewModel.onHostChanged("lms.local")
+            viewModel.onPortChanged("bad")
+            viewModel.updateServer("missing-id")
+
+            assertEquals("Enter a valid port.", viewModel.uiState.value.savedServerErrorMessage)
+            assertFalse(viewModel.uiState.value.isSavingServer)
+
+            viewModel.onPortChanged("9000")
+            viewModel.updateServer("missing-id")
+            advanceUntilIdle()
+
+            assertEquals("Could not save this server.", viewModel.uiState.value.savedServerErrorMessage)
+            assertFalse(viewModel.uiState.value.isSavingServer)
         }
     }
 
@@ -193,12 +233,16 @@ class ConnectionViewModelTest {
                 savedServerRepository = savedServerRepository
             )
             viewModel.onHostChanged("lms.local")
+            viewModel.onServerNameChanged("Living Room Server")
 
             viewModel.testConnection()
             advanceUntilIdle()
 
             assertEquals("server-1", viewModel.uiState.value.serverProfileId)
             assertEquals("lms.local", viewModel.uiState.value.savedServers.single().host)
+            assertEquals("Living Room Server", viewModel.uiState.value.savedServers.single().name)
+            assertEquals("Living Room Server", viewModel.uiState.value.serverName)
+            assertEquals("Living Room Server", viewModel.uiState.value.serverDisplayName)
         }
     }
 
@@ -226,7 +270,7 @@ class ConnectionViewModelTest {
         runViewModelTest {
             val savedServerRepository = FakeSavedServerRepository()
             val connection = LmsServerConnection("lms.local")
-            val profile = savedServerRepository.save(connection)
+            val profile = savedServerRepository.save(connection, "Downstairs Server")
             val viewModel = ConnectionViewModel(
                 LmsConnectionGateway { LmsServerInfo("9.2.0", 1) },
                 LmsPlayerDirectory { emptyList() },
@@ -238,6 +282,8 @@ class ConnectionViewModelTest {
 
             assertEquals(connection, viewModel.uiState.value.activeConnection)
             assertEquals(profile.id, viewModel.uiState.value.serverProfileId)
+            assertEquals("Downstairs Server", viewModel.uiState.value.serverName)
+            assertEquals("Downstairs Server", viewModel.uiState.value.serverDisplayName)
         }
     }
 
@@ -1465,24 +1511,53 @@ class ConnectionViewModelTest {
 
         override fun observeServers(): Flow<List<SavedServerProfile>> = profiles
 
-        override suspend fun save(connection: LmsServerConnection): SavedServerProfile {
+        override suspend fun save(
+            connection: LmsServerConnection,
+            name: String?
+        ): SavedServerProfile {
             saveFailure?.let { throw it }
             val normalizedHost = connection.host.trim()
+            val normalizedName = name?.trim()?.takeIf(String::isNotBlank)
             val existingProfile = profiles.value.firstOrNull {
                 it.host.equals(normalizedHost, ignoreCase = true) &&
                     it.port == connection.port && it.useHttps == connection.useHttps
             }
             val profile = existingProfile?.copy(
-                hasCredentials = connection.username != null || connection.password != null
+                hasCredentials = connection.username != null || connection.password != null,
+                name = normalizedName
             ) ?: SavedServerProfile(
                 id = "server-${profiles.value.size + 1}",
                 host = normalizedHost,
                 port = connection.port,
                 useHttps = connection.useHttps,
-                hasCredentials = connection.username != null || connection.password != null
+                hasCredentials = connection.username != null || connection.password != null,
+                name = normalizedName
             )
             connections[profile.id] = connection.copy(host = normalizedHost)
             profiles.value = (profiles.value.filterNot { it.id == profile.id } + profile)
+            return profile
+        }
+
+        override suspend fun update(
+            id: String,
+            connection: LmsServerConnection,
+            name: String?
+        ): SavedServerProfile? {
+            saveFailure?.let { throw it }
+            val existing = profiles.value.firstOrNull { it.id == id } ?: return null
+            val normalizedHost = connection.host.trim()
+            val normalizedName = name?.trim()?.takeIf(String::isNotBlank)
+            val profile = existing.copy(
+                host = normalizedHost,
+                port = connection.port,
+                useHttps = connection.useHttps,
+                hasCredentials = connection.username != null || connection.password != null,
+                name = normalizedName
+            )
+            connections[id] = connection.copy(host = normalizedHost)
+            profiles.value = profiles.value.map {
+                if (it.id == id) profile else it
+            }
             return profile
         }
 

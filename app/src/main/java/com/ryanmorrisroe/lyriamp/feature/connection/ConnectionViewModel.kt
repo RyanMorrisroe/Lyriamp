@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -44,6 +45,7 @@ data class ConnectionUiState(
     val useHttps: Boolean = false,
     val username: String = "",
     val password: String = "",
+    val serverName: String? = null,
     val isConnecting: Boolean = false,
     val serverInfo: LmsServerInfo? = null,
     val players: List<LmsPlayer> = emptyList(),
@@ -87,7 +89,14 @@ data class ConnectionUiState(
     val removingSavedServerId: String? = null,
     val savedServerMessage: String? = null,
     val savedServerErrorMessage: String? = null
-)
+) {
+    val serverDisplayName: String
+        get() = serverName?.takeIf(String::isNotBlank)
+            ?: serverInfo?.version?.takeIf(String::isNotBlank)?.let { "LMS $it" }
+            ?: activeConnection?.host
+            ?: host.takeIf(String::isNotBlank)
+            ?: "Server"
+}
 
 class ConnectionViewModel(
     private val gateway: LmsConnectionGateway,
@@ -130,6 +139,12 @@ class ConnectionViewModel(
     fun onUsernameChanged(username: String) = updateInput { copy(username = username) }
 
     fun onPasswordChanged(password: String) = updateInput { copy(password = password) }
+
+    fun onServerNameChanged(serverName: String) {
+        mutableUiState.update {
+            it.copy(serverName = serverName.take(80).trim().takeIf(String::isNotBlank))
+        }
+    }
 
     fun onLocalNetworkPermissionDenied() {
         mutableUiState.update {
@@ -176,12 +191,76 @@ class ConnectionViewModel(
         }
         viewModelScope.launch {
             try {
-                val savedProfile = repository.save(connection)
+                val savedProfile = repository.save(connection, state.serverName)
                 mutableUiState.update {
                     it.copy(
                         isSavingServer = false,
                         serverProfileId = savedProfile.id,
+                        serverName = savedProfile.name,
                         savedServerMessage = "Server saved."
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                mutableUiState.update {
+                    it.copy(
+                        isSavingServer = false,
+                        savedServerErrorMessage = "Could not save this server.",
+                        savedServerMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateServer(id: String) {
+        val repository = savedServerRepository ?: return
+        val state = mutableUiState.value
+        if (state.isSavingServer) return
+        val port = state.port.toIntOrNull()
+        if (port == null) {
+            mutableUiState.update {
+                it.copy(savedServerErrorMessage = "Enter a valid port.", savedServerMessage = null)
+            }
+            return
+        }
+        val connection = LmsServerConnection(
+            host = state.host,
+            port = port,
+            useHttps = state.useHttps,
+            username = state.username.takeIf(String::isNotBlank),
+            password = state.password.takeIf(String::isNotBlank)
+        )
+        try {
+            connection.jsonRpcUrl()
+        } catch (exception: IllegalArgumentException) {
+            mutableUiState.update {
+                it.copy(
+                    savedServerErrorMessage = exception.message,
+                    savedServerMessage = null
+                )
+            }
+            return
+        }
+
+        mutableUiState.update {
+            it.copy(
+                isSavingServer = true,
+                savedServerMessage = null,
+                savedServerErrorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val updatedProfile = repository.update(id, connection, state.serverName)
+                    ?: throw IllegalStateException("Saved server no longer exists.")
+                mutableUiState.update {
+                    it.copy(
+                        isSavingServer = false,
+                        serverProfileId = updatedProfile.id,
+                        serverName = updatedProfile.name,
+                        savedServerMessage = "Server changes saved."
                     )
                 }
             } catch (exception: CancellationException) {
@@ -220,6 +299,10 @@ class ConnectionViewModel(
                     }
                     return@launch
                 }
+                val serverName = repository.observeServers()
+                    .first()
+                    .firstOrNull { it.id == id }
+                    ?.name
                 groupObservationJob?.cancel()
                 playerSubtitleJob?.cancel()
                 playerSelectionJob?.cancel()
@@ -231,6 +314,7 @@ class ConnectionViewModel(
                         useHttps = connection.useHttps,
                         username = connection.username.orEmpty(),
                         password = connection.password.orEmpty(),
+                        serverName = serverName,
                         serverProfileId = id,
                         isLoadingSavedServer = false,
                         serverInfo = null,
@@ -300,7 +384,8 @@ class ConnectionViewModel(
                 mutableUiState.update {
                     it.copy(
                         removingSavedServerId = null,
-                        serverProfileId = it.serverProfileId?.takeUnless { profileId -> profileId == id }
+                        serverProfileId = it.serverProfileId?.takeUnless { profileId -> profileId == id },
+                        serverName = if (it.serverProfileId == id) null else it.serverName
                     )
                 }
             } catch (exception: CancellationException) {
@@ -1403,6 +1488,10 @@ class ConnectionViewModel(
             }
             return false
         }
+        val serverName = repository.observeServers()
+            .first()
+            .firstOrNull { it.id == id }
+            ?.name
         mutableUiState.update {
             it.copy(
                 host = connection.host,
@@ -1410,6 +1499,7 @@ class ConnectionViewModel(
                 useHttps = connection.useHttps,
                 username = connection.username.orEmpty(),
                 password = connection.password.orEmpty(),
+                serverName = serverName,
                 serverProfileId = id,
                 isLoadingSavedServer = false
             )
@@ -1480,9 +1570,12 @@ class ConnectionViewModel(
             val serverInfo = gateway.testConnection(connection)
             val players = playerDirectory.getPlayers(connection)
             var profileId: String? = null
+            var savedProfileName: String? = mutableUiState.value.serverName
             var saveError: String? = null
             try {
-                profileId = savedServerRepository?.save(connection)?.id
+                val savedProfile = savedServerRepository?.save(connection, savedProfileName)
+                profileId = savedProfile?.id
+                savedProfileName = savedProfile?.name
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
@@ -1495,6 +1588,7 @@ class ConnectionViewModel(
                     players = players,
                     activeConnection = connection,
                     serverProfileId = profileId,
+                    serverName = savedProfileName,
                     savedServerErrorMessage = saveError,
                     errorMessage = null
                 )

@@ -144,14 +144,15 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onPlayerSelected: () -> Uni
                             ) { viewModel.loadSavedServer(profile.id) },
                             headlineContent = {
                                 Text(
-                                    profile.host,
+                                    profile.displayName,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
                             supportingContent = {
                                 Text(
-                                    "${if (profile.useHttps) "HTTPS" else "HTTP"} · Port ${profile.port} · " +
+                                    (if (profile.name != null) "${profile.host} · " else "") +
+                                        "${if (profile.useHttps) "HTTPS" else "HTTP"} · Port ${profile.port} · " +
                                         if (profile.hasCredentials) "Credentials saved" else "No credentials"
                                 )
                             },
@@ -219,6 +220,15 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onPlayerSelected: () -> Uni
                 )
             }
 
+            OutlinedTextField(
+                value = state.serverName.orEmpty(),
+                onValueChange = viewModel::onServerNameChanged,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Server name (optional)") },
+                placeholder = { Text("Living room server") },
+                singleLine = true
+            )
+
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Authentication", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
@@ -282,13 +292,9 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onPlayerSelected: () -> Uni
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Connected to LMS ${serverInfo.version}",
+                                text = "Connected to ${state.serverDisplayName}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${serverInfo.playerCount} players available",
-                                style = MaterialTheme.typography.bodyMedium
                             )
                         }
                     }
