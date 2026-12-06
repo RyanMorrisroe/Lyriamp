@@ -22,6 +22,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueItem
 import com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
+import com.ryanmorrisroe.lyriamp.data.lms.LmsProtocolException
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerProfile
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
@@ -355,6 +356,49 @@ class ConnectionViewModelTest {
             )
             assertNull(viewModel.uiState.value.serverInfo)
             assertFalse(viewModel.uiState.value.isConnecting)
+        }
+    }
+
+    @Test
+    fun incompatibleServerFailureGetsActionableMessage() {
+        runViewModelTest {
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { throw LmsProtocolException("unexpected response") },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway()
+            )
+            viewModel.onHostChanged("lms.local")
+
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            assertEquals(
+                "This does not appear to be a compatible LMS server.",
+                viewModel.uiState.value.errorMessage
+            )
+            assertFalse(viewModel.uiState.value.isConnecting)
+        }
+    }
+
+    @Test
+    fun connectionRemainsActiveWhenSavingServerProfileFails() {
+        runViewModelTest {
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 0) },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = FakeSavedServerRepository(
+                    saveFailure = IllegalStateException("storage unavailable")
+                )
+            )
+            viewModel.onHostChanged("lms.local")
+
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            assertEquals("Connected, but the server profile could not be saved.", viewModel.uiState.value.savedServerErrorMessage)
+            assertEquals("lms.local", viewModel.uiState.value.activeConnection?.host)
+            assertNull(viewModel.uiState.value.errorMessage)
         }
     }
 

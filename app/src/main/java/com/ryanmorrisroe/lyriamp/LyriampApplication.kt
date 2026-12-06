@@ -1,6 +1,7 @@
 package com.ryanmorrisroe.lyriamp
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -22,15 +23,27 @@ import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.HomePreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreHomePreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.displayPreferencesDataStore
+import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreLoggingSettingsRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.LoggingSettingsRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.loggingSettingsDataStore
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.savedServerDataStore
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class LyriampApplication : Application() {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val activePlayerStore = LmsActivePlayerStore()
     val artworkImageLoader: ImageLoader by lazy {
         ImageLoader.Builder(applicationContext)
@@ -80,6 +93,9 @@ class LyriampApplication : Application() {
     val homePreferencesRepository: HomePreferencesRepository by lazy {
         DataStoreHomePreferencesRepository(applicationContext.displayPreferencesDataStore)
     }
+    val loggingSettingsRepository: LoggingSettingsRepository by lazy {
+        DataStoreLoggingSettingsRepository(applicationContext.loggingSettingsDataStore)
+    }
 
     lateinit var connectionGateway: LmsConnectionGateway
         private set
@@ -92,6 +108,21 @@ class LyriampApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val isDebugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        AppLog.initialize(noBackupFilesDir, isDebugBuild)
+        applicationScope.launch {
+            try {
+                AppLog.initializeSettings(loggingSettingsRepository.observe().first())
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                AppLog.warning(
+                    AppLogTags.PREFERENCES,
+                    "logging.settings.startup_read_failed",
+                    exception
+                )
+            }
+        }
         val httpClient = HttpClient(Android) {
             expectSuccess = false
             install(HttpTimeout) {

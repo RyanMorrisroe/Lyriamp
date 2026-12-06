@@ -2,6 +2,8 @@ package com.ryanmorrisroe.lyriamp.data.lms
 
 import com.ryanmorrisroe.lyriamp.data.persistence.JourneyRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,11 @@ class JourneyCoordinator(
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (exception: Exception) {
+                        AppLog.warning(
+                            AppLogTags.JOURNEY,
+                            "journey.player_names_refresh_failed",
+                            exception
+                        )
                         mutableState.update {
                             it.copy(errorMessage = "Could not refresh player names: ${exception.message}")
                         }

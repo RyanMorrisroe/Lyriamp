@@ -32,6 +32,8 @@ import com.ryanmorrisroe.lyriamp.data.lms.endpointKey
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerProfile
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -855,6 +857,11 @@ class ConnectionViewModel(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
+                AppLog.error(
+                    AppLogTags.CONNECTION,
+                    "player.selection_transfer_failed",
+                    exception
+                )
                 var reconciled = !commandsStarted
                 if (commandsStarted && mutableUiState.value.activeConnection == connection) {
                     reconciled = try {
@@ -1881,7 +1888,12 @@ class ConnectionViewModel(
                 savedProfileName = savedProfile?.name
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (_: Exception) {
+            } catch (exception: Exception) {
+                AppLog.warning(
+                    AppLogTags.PREFERENCES,
+                    "server.profile.save_failed",
+                    exception
+                )
                 saveError = "Connected, but the server profile could not be saved."
             }
             mutableUiState.update {
@@ -1902,15 +1914,31 @@ class ConnectionViewModel(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: LmsHttpException) {
+            AppLog.warning(
+                AppLogTags.CONNECTION,
+                "server.connection_http_failed",
+                exception,
+                exception.statusCode
+            )
             val message = if (exception.statusCode == 401) {
                 "Authentication failed. Check your credentials."
             } else {
                 "The server returned HTTP ${exception.statusCode}."
             }
             return failConnection(message)
-        } catch (_: LmsProtocolException) {
+        } catch (exception: LmsProtocolException) {
+            AppLog.warning(
+                AppLogTags.CONNECTION,
+                "server.connection_protocol_failed",
+                exception
+            )
             return failConnection("This does not appear to be a compatible LMS server.")
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            AppLog.error(
+                AppLogTags.CONNECTION,
+                "server.connection_failed",
+                exception
+            )
             return failConnection("Could not reach the server. Check the address and network.")
         }
     }

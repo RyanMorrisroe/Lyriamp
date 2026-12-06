@@ -17,10 +17,13 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.library.HomeViewModel
 import com.ryanmorrisroe.lyriamp.feature.library.LibraryViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.DisplayPreferencesViewModel
+import com.ryanmorrisroe.lyriamp.feature.settings.LoggingSettingsViewModel
 import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
 import com.ryanmorrisroe.lyriamp.media.LmsRemotePlaybackService
 import com.ryanmorrisroe.lyriamp.ui.theme.LyriampTheme
@@ -57,6 +60,11 @@ class MainActivity : ComponentActivity() {
             (application as LyriampApplication).displayPreferencesRepository
         )
     }
+    private val loggingSettingsViewModel: LoggingSettingsViewModel by viewModels {
+        LoggingSettingsViewModel.Factory(
+            (application as LyriampApplication).loggingSettingsRepository
+        )
+    }
     private val homeViewModel: HomeViewModel by viewModels {
         val app = application as LyriampApplication
         HomeViewModel.Factory(
@@ -76,7 +84,18 @@ class MainActivity : ComponentActivity() {
         mediaControllerFuture = future
         future.addListener({
             if (mediaControllerFuture == future) {
-                mediaController.value = runCatching { future.get() }.getOrNull()
+                mediaController.value = try {
+                    future.get()
+                } catch (_: java.util.concurrent.CancellationException) {
+                    null
+                } catch (exception: Exception) {
+                    AppLog.warning(
+                        AppLogTags.MEDIA,
+                        "media.controller_connection_failed",
+                        exception
+                    )
+                    null
+                }
             }
         }, MoreExecutors.directExecutor())
     }
@@ -110,6 +129,7 @@ class MainActivity : ComponentActivity() {
                     connectionViewModel = connectionViewModel,
                     libraryViewModel = libraryViewModel,
                     displayPreferencesViewModel = displayPreferencesViewModel,
+                    loggingSettingsViewModel = loggingSettingsViewModel,
                     homeViewModel = homeViewModel,
                     mediaPlayer = player,
                     lastSessionRepository = (application as LyriampApplication).lastSessionRepository,
