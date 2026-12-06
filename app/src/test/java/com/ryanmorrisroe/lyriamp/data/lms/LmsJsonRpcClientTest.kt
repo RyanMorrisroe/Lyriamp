@@ -1039,8 +1039,24 @@ class LmsJsonRpcClientTest {
                     it.jsonPrimitive.content
                 }
             )
+            LmsJsonRpcClient(client).sendCommand(
+                LmsServerConnection("lms.local"),
+                "aa:bb:cc:dd:ee:ff",
+                LmsPlayerCommand.JumpTo(12)
+            )
+            assertEquals(
+                listOf("playlist", "index", "12"),
+                Json.parseToJsonElement(
+                    (capturedRequest!!.body as TextContent).text
+                ).jsonObject["params"]?.jsonArray?.get(1)?.jsonArray?.map {
+                    it.jsonPrimitive.content
+                }
+            )
             assertThrows(IllegalArgumentException::class.java) {
                 LmsPlayerCommand.SeekTo(-1)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                LmsPlayerCommand.JumpTo(-1)
             }
             assertThrows(IllegalArgumentException::class.java) {
                 LmsPlayerCommand.SetVolume(101)

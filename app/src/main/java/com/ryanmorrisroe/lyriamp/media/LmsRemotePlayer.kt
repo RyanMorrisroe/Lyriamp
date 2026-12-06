@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 
 @UnstableApi
 class LmsRemotePlayer(
-    activePlayerStore: LmsActivePlayerStore,
+    private val activePlayerStore: LmsActivePlayerStore,
     private val remoteGateway: LmsPlayerRemoteGateway,
     private val context: Context,
     private val imageLoader: ImageLoader
@@ -63,7 +63,7 @@ class LmsRemotePlayer(
                 invalidateState()
                 while (player != null) {
                     refreshStatus(player)
-                    delay(5_000)
+                    delay(1_000)
                 }
             }
         }
@@ -161,6 +161,7 @@ class LmsRemotePlayer(
             try {
                 remoteGateway.sendCommand(player.connection, player.playerId, command)
                 refreshStatus(player)
+                activePlayerStore.requestPlaybackRefresh()
             } finally {
                 if (clearsPendingPlayWhenReady) {
                     pendingPlayWhenReady = null

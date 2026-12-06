@@ -30,9 +30,11 @@ import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerProfile
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -100,12 +102,20 @@ class ConnectionViewModel(
     private var groupObservationJob: Job? = null
     private var playerSubtitleJob: Job? = null
     private var playerSelectionJob: Job? = null
+    private var actionRefreshJob: Job? = null
 
     init {
         savedServerRepository?.let { repository ->
             viewModelScope.launch {
                 repository.observeServers().collect { profiles ->
                     mutableUiState.update { it.copy(savedServers = profiles) }
+                }
+            }
+        }
+        activePlayerStore?.let { store ->
+            viewModelScope.launch {
+                store.playbackRefreshRevision.collectLatest { revision ->
+                    if (revision > 0) refreshNowPlayingAfterAction()
                 }
             }
         }
@@ -804,7 +814,93 @@ class ConnectionViewModel(
     }
 
     fun refreshSelectedPlayer() {
-        mutableUiState.value.selectedPlayerId?.let(::selectPlayer)
+        refreshNowPlayingAfterAction()
+    }
+
+    fun refreshNowPlayingAfterAction(refreshQueue: Boolean = true) {
+        actionRefreshJob?.cancel()
+        val initialState = mutableUiState.value
+        val connection = initialState.activeConnection ?: return
+        val playerId = initialState.selectedPlayerId ?: return
+        actionRefreshJob = viewModelScope.launch {
+            val followUpDelays = listOf(0L, 250L, 500L, 750L)
+            followUpDelays.forEachIndexed { attempt, delayMillis ->
+                if (delayMillis > 0L) delay(delayMillis)
+                var status: LmsPlayerStatus? = null
+                try {
+                    status = playerRemoteGateway.getPlayerStatus(connection, playerId)
+                    mutableUiState.update {
+                        if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
+                            it.copy(
+                                playerStatus = status,
+                                playerStatusesById = it.playerStatusesById + (playerId to status),
+                                playerStatusErrorIds = it.playerStatusErrorIds - playerId,
+                                playerErrorMessage = null
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    if (attempt == 0) {
+                        mutableUiState.update {
+                            if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
+                                it.copy(
+                                    playerStatusErrorIds = it.playerStatusErrorIds + playerId,
+                                    playerErrorMessage = "Could not read this player's status."
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                }
+                status?.let { refreshedStatus ->
+                    if (refreshQueue) {
+                        try {
+                            val offset = refreshedStatus.playlistIndex?.coerceAtLeast(0)
+                                ?: mutableUiState.value.playerQueueCurrentIndex?.coerceAtLeast(0)
+                                ?: 0
+                            val page = playerRemoteGateway.getPlayerQueue(
+                                connection,
+                                playerId,
+                                offset = offset,
+                                limit = QUEUE_PAGE_SIZE
+                            )
+                            mutableUiState.update {
+                                if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
+                                    it.copy(
+                                        playerQueueOffset = page.offset,
+                                        playerQueue = page.items,
+                                        playerQueueTotalCount = page.totalCount,
+                                        playerQueueCurrentIndex = page.currentIndex,
+                                        playerQueueErrorMessage = null
+                                    )
+                                } else {
+                                    it
+                                }
+                            }
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (_: Exception) {
+                            if (attempt == 0) {
+                                mutableUiState.update {
+                                    if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
+                                        it.copy(
+                                            playerQueueErrorMessage = "Could not load this player's queue."
+                                        )
+                                    } else {
+                                        it
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     suspend fun refreshPlayerStatus() {
@@ -885,6 +981,14 @@ class ConnectionViewModel(
         mutatePlayerQueue { connection, playerId ->
             playerRemoteGateway.removeQueueItem(connection, playerId, index)
         }
+    }
+
+    fun jumpToPlayerQueueItem(index: Int) {
+        val state = mutableUiState.value
+        val currentIndex = state.playerQueueCurrentIndex ?: state.playerStatus?.playlistIndex ?: -1
+        if (index < 0 || index <= currentIndex) return
+        if (state.playerQueue.none { it.index == index }) return
+        sendPlayerCommand(LmsPlayerCommand.JumpTo(index))
     }
 
     fun movePlayerQueueItem(fromIndex: Int, toIndex: Int) {
@@ -1035,6 +1139,7 @@ class ConnectionViewModel(
                         it
                     }
                 }
+                refreshNowPlayingAfterAction()
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
@@ -1092,7 +1197,7 @@ class ConnectionViewModel(
         viewModelScope.launch {
             try {
                 playerRemoteGateway.sendCommand(connection, playerId, command)
-                val status = playerRemoteGateway.getPlayerStatus(connection, playerId)
+                refreshNowPlayingAfterAction(refreshQueue = updatesQueue)
                 val mixerState = if (updatesMixer) {
                     playerRemoteGateway.getPlayerMixerState(connection, playerId)
                 } else {
@@ -1107,9 +1212,6 @@ class ConnectionViewModel(
                     if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
                         it.copy(
                             isSendingPlayerCommand = false,
-                            playerStatus = status,
-                            playerStatusesById = it.playerStatusesById + (playerId to status),
-                            playerStatusErrorIds = it.playerStatusErrorIds - playerId,
                             playerMixerState = mixerState ?: it.playerMixerState,
                             isLoadingMixerState = false,
                             playerPlaybackOptions = playbackOptions ?: it.playerPlaybackOptions,
@@ -1120,7 +1222,6 @@ class ConnectionViewModel(
                         it
                     }
                 }
-                if (updatesQueue) refreshPlayerQueue()
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
@@ -1170,6 +1271,7 @@ class ConnectionViewModel(
                 val players = playerDirectory.getPlayers(connection)
                 val deselectPlayer = !poweredOn && currentState.selectedPlayerId == playerId
                 if (deselectPlayer) activePlayerStore?.clear()
+                if (!deselectPlayer) refreshNowPlayingAfterAction(refreshQueue = poweredOn)
                 mutableUiState.update {
                     if (it.activeConnection == connection) {
                         it.copy(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -383,6 +384,7 @@ fun NowPlayingScreen(
                 errorMessage = connectionState.playerQueueErrorMessage,
                 onAddToQueue = onAddToQueue,
                 onOpenQueue = onOpenQueue,
+                onPlay = connectionViewModel::jumpToPlayerQueueItem,
                 onRemove = connectionViewModel::removePlayerQueueItem
             )
             connectionState.playerMixerState?.let { mixer ->
@@ -525,6 +527,7 @@ private fun QueuePreview(
     errorMessage: String?,
     onAddToQueue: () -> Unit,
     onOpenQueue: () -> Unit,
+    onPlay: (Int) -> Unit,
     onRemove: (Int) -> Unit
 ) {
     val upcoming = items.filter { currentIndex == null || it.index > currentIndex }
@@ -565,6 +568,7 @@ private fun QueuePreview(
                             item = item,
                             connection = connection,
                             isMutating = isMutating,
+                            onPlay = { onPlay(item.index) },
                             onRemove = { onRemove(item.index) }
                         )
                     }
@@ -726,6 +730,7 @@ fun PlayerQueueScreen(
                             isMutating = state.isMutatingPlayerQueue || state.isLoadingPlayerQueue,
                             showDragHandle = true,
                             dragEnabled = !state.isMutatingPlayerQueue && !state.isLoadingPlayerQueue,
+                            onPlay = { connectionViewModel.jumpToPlayerQueueItem(item.index) },
                             onDragStart = { index, localY ->
                                 draggedItemIndex = index
                                 dropTargetIndex = index
@@ -789,6 +794,7 @@ private fun QueueItemRow(
     isDragging: Boolean = false,
     dragOffsetY: Float = 0f,
     isDropTarget: Boolean = false,
+    onPlay: () -> Unit = {},
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -800,6 +806,9 @@ private fun QueueItemRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .clickable(enabled = !isMutating, onClick = onPlay)
+            .testTag("queue-track-${item.index}")
+            .semantics { contentDescription = "Play ${item.title}" }
             .graphicsLayer {
                 translationY = if (isDragging) dragOffsetY else 0f
                 alpha = if (isDragging) 0.9f else 1f

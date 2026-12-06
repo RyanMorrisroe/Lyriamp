@@ -610,6 +610,7 @@ class LibraryViewModel(
                 libraryGateway.playNow(player.connection, player.playerId, item)
                 mutablePlaybackRevision.update { it + 1 }
                 mutableMessage.value = "Playing ${item.title}."
+                activePlayerStore.requestPlaybackRefresh()
                 onCompleted?.invoke()
             } catch (exception: CancellationException) {
                 throw exception

@@ -2,6 +2,7 @@ package com.ryanmorrisroe.lyriamp.data.lms
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 data class LmsActivePlayer(
     val connection: LmsServerConnection,
@@ -22,6 +23,8 @@ data class LmsActivePlayer(
 class LmsActivePlayerStore {
     private val mutableActivePlayer = MutableStateFlow<LmsActivePlayer?>(null)
     val activePlayer = mutableActivePlayer.asStateFlow()
+    private val mutablePlaybackRefreshRevision = MutableStateFlow(0L)
+    val playbackRefreshRevision = mutablePlaybackRefreshRevision.asStateFlow()
 
     fun select(player: LmsActivePlayer) {
         mutableActivePlayer.value = player
@@ -29,5 +32,9 @@ class LmsActivePlayerStore {
 
     fun clear() {
         mutableActivePlayer.value = null
+    }
+
+    fun requestPlaybackRefresh() {
+        mutablePlaybackRefreshRevision.update { it + 1 }
     }
 }
