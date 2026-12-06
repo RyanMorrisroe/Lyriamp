@@ -362,7 +362,7 @@ fun LyriampAppNavigation(
                 player = mediaPlayer,
                 connectionViewModel = connectionViewModel,
                 onBack = { navController.popBackStack() },
-                onChoosePlayer = {
+                onOpenPlayers = {
                     navController.navigate("$PLAYER_SELECTION_ROUTE?origin=now-playing")
                 },
                 onAddToQueue = { navController.navigate(QUEUE_PICKER_ROUTE) },

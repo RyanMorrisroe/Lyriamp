@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyriamp — playback destination</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #101015;
+      color: #f7f4f4;
+      --muted: #aaa4ad;
+      --line: #39343d;
+      --accent: #e6b487;
+      --accent-strong: #f2c99e;
+      --screen: #19171c;
+      --panel: #242127;
+      --green: #8fc19b;
+      --blue: #a9c7dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% 0, #44352d36, transparent 40%),
+        #101015;
+    }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+    .page { max-width: 1380px; margin: auto; padding: 24px 30px 60px; }
+    .eyebrow { color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 6px 0 7px; font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -.05em; }
+    .intro { max-width: 780px; margin: 0; color: #aca8b1; font-size: 12px; line-height: 1.5; }
+    .ui-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 11px;
+      padding: 8px 10px;
+      border: 1px solid #39343a;
+      border-radius: 9px;
+      color: #c9c2c3;
+      font-size: 10px;
+    }
+    .ui-note::before { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
+    .layout { display: grid; grid-template-columns: minmax(210px, 1fr) 410px minmax(210px, 1fr); gap: 32px; align-items: start; margin-top: 20px; }
+    .side { display: grid; gap: 14px; align-content: start; }
+    .side-card { padding: 17px; border: 1px solid #39343d; border-radius: 15px; background: #19171cdb; }
+    .side-card h2 { margin: 0; font-size: 13px; letter-spacing: -.01em; }
+    .side-card p { margin: 7px 0 0; color: #aaa1a9; font-size: 10px; line-height: 1.55; }
+    .action-example { display: flex; gap: 10px; margin-top: 14px; }
+    .action-icon { display: grid; width: 31px; height: 31px; flex: 0 0 31px; place-items: center; border: 1px solid #554944; border-radius: 9px; color: var(--accent); font-size: 14px; }
+    .action-copy strong { display: block; font-size: 10px; }
+    .action-copy small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.45; }
+    .player {
+      position: relative;
+      display: flex;
+      width: 100%;
+      height: 900px;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid #514951;
+      border-radius: 34px;
+      background: var(--screen);
+      box-shadow: 0 24px 70px #0008, inset 0 0 0 4px #211e24;
+    }
+    .status { display: flex; height: 43px; flex: 0 0 43px; justify-content: space-between; align-items: end; padding: 0 23px 7px; font-size: 11px; font-weight: 700; }
+    .status-icons { color: #e8ddd7; letter-spacing: 3px; }
+    .player-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 0 18px 22px; scrollbar-width: none; }
+    .player-scroll::-webkit-scrollbar { display: none; }
+    .top-bar { display: flex; height: 49px; align-items: center; justify-content: space-between; }
+    .screen-title { display: flex; align-items: center; gap: 9px; color: #e9e1e3; font-size: 14px; font-weight: 750; }
+    .back { color: var(--accent); font-size: 23px; line-height: 1; }
+    .player-pill {
+      display: inline-flex;
+      max-width: 205px;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 10px;
+      border: 1px solid #554944;
+      border-radius: 999px;
+      background: #282220;
+      color: #f0dfd3;
+      font-size: 9px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .player-pill::before { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--green); content: ""; }
+    .art {
+      position: relative;
+      width: min(100%, 267px);
+      aspect-ratio: 1;
+      overflow: hidden;
+      margin: 6px auto 16px;
+      border-radius: 21px;
+      background:
+        radial-gradient(ellipse at 68% 30%, #e8bf9a 0 9%, transparent 9.5%),
+        radial-gradient(ellipse at 64% 38%, #b07768 0 21%, transparent 21.5%),
+        linear-gradient(145deg, #d7a47a 0 25%, #945e5b 26% 48%, #423c4a 49% 70%, #222b35 100%);
+      box-shadow: 0 16px 35px #0006;
+    }
+    .art::after { position: absolute; inset: 12%; border: 1px solid #ffffff3d; content: ""; transform: rotate(-8deg); }
+    .art-label { position: absolute; right: 9%; bottom: 10%; left: 9%; color: #fff9; font-family: Georgia, serif; font-size: 11px; letter-spacing: .2em; text-align: center; }
+    .metadata { text-align: center; }
+    .track-title { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -.04em; }
+    .track-artist { margin-top: 4px; color: #d0c4c6; font-size: 13px; }
+    .track-album { margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .timeline { margin-top: 17px; }
+    .timeline-track { height: 4px; overflow: hidden; border-radius: 9px; background: #514a52; }
+    .timeline-track span { display: block; width: 38%; height: 100%; border-radius: inherit; background: var(--accent); }
+    .times { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+    .transport { display: flex; align-items: center; justify-content: center; gap: 29px; margin-top: 12px; }
+    .transport button { display: grid; width: 39px; height: 39px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #f4ece9; font-size: 20px; }
+    .transport .play { width: 53px; height: 53px; background: var(--accent-strong); color: #211b1c; font-size: 22px; }
+    .mode-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+    .mode-chip { padding: 7px 9px; border: 1px solid #443e47; border-radius: 999px; color: #c9bdc3; font-size: 9px; white-space: nowrap; }
+    .mode-chip span { margin-right: 5px; color: var(--accent); }
+    .queue-card { margin-top: 16px; padding: 12px; border: 1px solid #3e3740; border-radius: 14px; background: #242127; }
+    .queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .queue-head strong { font-size: 12px; }
+    .queue-count { margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .queue-action { padding: 6px 8px; border: 1px solid #514751; border-radius: 8px; background: transparent; color: #e6c1a8; font-size: 9px; font-weight: 700; }
+    .queue-item { display: flex; align-items: center; gap: 8px; padding: 9px 0 0; }
+    .queue-art { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 7px; background: linear-gradient(145deg, #527b7d, #233b48); }
+    .queue-art.warm { background: linear-gradient(145deg, #c49a70, #7a514c 58%, #303641); }
+    .queue-copy { min-width: 0; flex: 1; }
+    .queue-copy strong, .queue-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .queue-copy strong { font-size: 9px; }
+    .queue-copy small { margin-top: 2px; color: var(--muted); font-size: 8px; }
+    .queue-time { color: var(--muted); font-size: 8px; }
+    .volume-card { margin-top: 12px; padding: 12px; border: 1px solid #3e3740; border-radius: 14px; background: #242127; }
+    .volume-head { display: flex; justify-content: space-between; color: #d7cdd0; font-size: 10px; font-weight: 650; }
+    .volume-head small { color: var(--muted); font-size: 9px; font-weight: 500; }
+    .volume-control { display: flex; align-items: center; gap: 9px; margin-top: 10px; color: #c8bdc2; }
+    .volume-track { height: 4px; flex: 1; overflow: hidden; border-radius: 9px; background: #514a52; }
+    .volume-track span { display: block; width: 66%; height: 100%; border-radius: inherit; background: #c9b8b2; }
+    .mute { padding: 5px 8px; border: 1px solid #514751; border-radius: 8px; color: #d5c9cc; font-size: 8px; }
+    .scrim { position: absolute; z-index: 2; inset: 43px 0 0; background: #0c0a0c9e; transition: opacity .2s; }
+    .scrim[hidden] { display: none; }
+    .sheet {
+      position: absolute;
+      z-index: 3;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      max-height: 485px;
+      min-height: 420px;
+      flex-direction: column;
+      padding: 9px 17px 15px;
+      border: 1px solid #514951;
+      border-bottom: 0;
+      border-radius: 23px 23px 0 0;
+      background: #211e24;
+      box-shadow: 0 -12px 45px #0008;
+      transition: transform .24s ease;
+    }
+    .sheet[hidden] { display: none; }
+    .sheet-handle { width: 34px; height: 4px; flex: 0 0 4px; margin: 0 auto 9px; border-radius: 9px; background: #625a62; }
+    .sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .sheet-header h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+    .close {
+      display: grid;
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      place-items: center;
+      border: 1px solid #4b424b;
+      border-radius: 50%;
+      background: transparent;
+      color: #d7ccd0;
+      font-size: 17px;
+    }
+    .sheet-subtitle { margin: 3px 0 10px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+    .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 10px; padding: 3px; border: 1px solid #403943; border-radius: 10px; background: #19171c; }
+    .segment { padding: 8px 5px; border: 0; border-radius: 7px; background: transparent; color: #aaa1a9; font-size: 9px; font-weight: 750; }
+    .segment.selected { background: #51403c; color: #f4d4bc; }
+    .sheet-scroll { min-height: 0; flex: 1; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #514751 transparent; }
+    .context-card { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; padding: 9px 10px; border: 1px solid #403943; border-radius: 11px; background: #19171c; }
+    .context-icon { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #574c50; border-radius: 8px; color: var(--accent); font-size: 13px; }
+    .context-copy { min-width: 0; flex: 1; }
+    .context-copy strong { display: block; font-size: 9px; }
+    .context-copy small { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; }
+    .leader-tag { padding: 4px 6px; border-radius: 999px; background: #2b3c32; color: #afd0b5; font-size: 7px; font-weight: 750; white-space: nowrap; }
+    .section-label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 6px; color: #b4aab1; font-size: 8px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+    .section-label small { color: #918792; font-size: 8px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+    .destinations { display: grid; gap: 5px; }
+    .destination {
+      display: flex;
+      width: 100%;
+      min-height: 43px;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border: 1px solid #403943;
+      border-radius: 10px;
+      background: #19171c;
+      color: #f7f4f4;
+      text-align: left;
+      transition: border-color .15s, background .15s;
+    }
+    .destination:hover { border-color: #796456; }
+    .destination.selected { border-color: #b98f70; background: #332b2a; }
+    .destination.offline { opacity: .43; cursor: not-allowed; }
+    .device-icon { display: grid; width: 27px; height: 27px; flex: 0 0 27px; place-items: center; border: 1px solid #4b424b; border-radius: 8px; color: #dec3ac; font-size: 11px; }
+    .group-icon { color: var(--blue); border-color: #44505a; }
+    .destination-copy { min-width: 0; flex: 1; }
+    .destination-copy strong { display: block; overflow: hidden; font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .destination-copy small { display: block; overflow: hidden; margin-top: 2px; color: var(--muted); font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+    .destination-meta { flex: 0 0 auto; color: #b4aab1; font-size: 7px; }
+    .radio, .checkbox { display: grid; width: 15px; height: 15px; flex: 0 0 15px; place-items: center; border: 1px solid #716572; }
+    .radio { border-radius: 50%; }
+    .selected .radio { border-color: var(--accent); }
+    .selected .radio::after { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); content: ""; }
+    .checkbox { border-radius: 4px; color: #201b1a; font-size: 9px; }
+    .selected .checkbox { border-color: var(--accent); background: var(--accent); }
+    .ad-hoc-card { padding: 10px; border: 1px solid #46564a; border-radius: 11px; background: #202820; }
+    .ad-hoc-heading { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .ad-hoc-heading strong { font-size: 9px; }
+    .live-tag { color: var(--green); font-size: 7px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .member-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .member-chip { padding: 5px 7px; border: 1px solid #47544a; border-radius: 999px; color: #d4dfd4; font-size: 7px; }
+    .member-chip.leader { border-color: #687768; }
+    .ad-hoc-hint { margin: 7px 0 0; color: #a6b0a7; font-size: 7px; line-height: 1.45; }
+    .sheet-footer { flex: 0 0 auto; padding-top: 9px; }
+    .primary {
+      display: flex;
+      width: 100%;
+      min-height: 41px;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 12px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent-strong);
+      color: #211b1c;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .primary:disabled { background: #50484d; color: #aba1a9; cursor: default; }
+    .footer-hint { margin: 6px 0 0; color: #918792; font-size: 7px; line-height: 1.4; text-align: center; }
+    .toast {
+      position: absolute;
+      z-index: 5;
+      right: 14px;
+      bottom: 14px;
+      left: 14px;
+      padding: 10px 12px;
+      border: 1px solid #625047;
+      border-radius: 11px;
+      background: #302823;
+      color: #f0d7c5;
+      box-shadow: 0 8px 24px #0008;
+      font-size: 9px;
+      line-height: 1.4;
+    }
+    .toast[hidden] { display: none; }
+    .pill-note { margin: 0; color: #958b95; font-size: 8px; line-height: 1.45; }
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: minmax(0, 1fr) 410px; }
+      .side-left { display: none; }
+      .side-right { gap: 10px; }
+    }
+    @media (max-width: 720px) {
+      .page { padding: 27px 14px 42px; }
+      .layout { grid-template-columns: 1fr; gap: 20px; justify-items: center; margin-top: 22px; }
+      .player { width: min(100%, 410px); height: min(900px, calc(100dvh - 30px)); min-height: 760px; }
+      .side { width: min(100%, 410px); }
+      .side-left { display: grid; }
+      .side-right { order: 2; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Lyriamp · now playing</div>
+    <h1>Playback destinations</h1>
+    <p class="intro">Move this session to a player or stored group, or add rooms to the current ad-hoc group—all from Now Playing.</p>
+    <div class="ui-note">Interactive visual mock · no LMS commands are sent</div>
+
+    <div class="layout">
+      <aside class="side side-left" aria-label="Action definitions">
+        <section class="side-card">
+          <h2>Two clear actions</h2>
+          <div class="action-example">
+            <span class="action-icon" aria-hidden="true">↗</span>
+            <span class="action-copy"><strong>Move playback</strong><small>Choose one player or a stored group. The chosen destination takes over this session.</small></span>
+          </div>
+          <div class="action-example">
+            <span class="action-icon" aria-hidden="true">＋</span>
+            <span class="action-copy"><strong>Add rooms</strong><small>Choose connected individual players to add to the current ad-hoc group. Its leader stays the same.</small></span>
+          </div>
+        </section>
+        <section class="side-card">
+          <h2>Current ad-hoc group</h2>
+          <p>Living Room is leading “Living Room + Kitchen” right now. Adding a room appends to this live group; it does not create or edit a stored group.</p>
+        </section>
+      </aside>
+
+      <section class="player" aria-label="Full Now Playing screen with destination sheet">
+        <div class="status"><span>9:41</span><span class="status-icons">◈ ▰</span></div>
+        <div class="player-scroll">
+          <div class="top-bar">
+            <div class="screen-title"><span class="back" aria-hidden="true">‹</span>Now Playing</div>
+            <button class="player-pill" type="button" aria-label="Choose playback destination" aria-expanded="true">Living Room + Kitchen</button>
+          </div>
+          <div class="art"><span class="art-label">COLLAPSED IN SUNBEAMS</span></div>
+          <div class="metadata">
+            <h2 class="track-title">Weightless</h2>
+            <div class="track-artist">Arlo Parks</div>
+            <div class="track-album">Collapsed in Sunbeams</div>
+          </div>
+          <div class="timeline">
+            <div class="timeline-track"><span></span></div>
+            <div class="times"><span>1:42</span><span>4:12</span></div>
+          </div>
+          <div class="transport">
+            <button type="button" aria-label="Previous track">|◀</button>
+            <button class="play" type="button" aria-label="Pause">Ⅱ</button>
+            <button type="button" aria-label="Next track">▶|</button>
+          </div>
+          <div class="mode-row">
+            <span class="mode-chip"><span>⤨</span>Shuffle · Off</span>
+            <span class="mode-chip"><span>↻</span>Repeat · Off</span>
+          </div>
+          <div class="queue-card">
+            <div class="queue-head">
+              <div><strong>Up next</strong><div class="queue-count">7 tracks in queue</div></div>
+              <button class="queue-action" type="button">+ Add</button>
+            </div>
+            <div class="queue-item">
+              <div class="queue-art"></div><div class="queue-copy"><strong>Saltwater</strong><small>Nora Vale</small></div><span class="queue-time">3:48</span>
+            </div>
+            <div class="queue-item">
+              <div class="queue-art warm"></div><div class="queue-copy"><strong>Golden Hour</strong><small>The Paper Moons</small></div><span class="queue-time">4:02</span>
+            </div>
+          </div>
+          <div class="volume-card">
+            <div class="volume-head"><span>Volume</span><small>66%</small></div>
+            <div class="volume-control"><span aria-hidden="true">◖</span><div class="volume-track"><span></span></div><span class="mute">Mute</span></div>
+          </div>
+        </div>
+
+        <div class="scrim" data-scrim></div>
+        <section class="sheet" data-sheet aria-label="Playback destination">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-header">
+            <h2 data-sheet-title>Move playback</h2>
+            <button class="close" type="button" data-close aria-label="Close destination sheet">×</button>
+          </div>
+          <p class="sheet-subtitle">Weightless · Arlo Parks · 1:42 elapsed</p>
+          <div class="segmented" role="tablist" aria-label="Playback action">
+            <button class="segment selected" type="button" role="tab" aria-selected="true" data-tab="move">Move playback</button>
+            <button class="segment" type="button" role="tab" aria-selected="false" data-tab="add">Add rooms</button>
+          </div>
+
+          <div class="sheet-scroll">
+            <div class="context-card">
+              <span class="context-icon" aria-hidden="true">♫</span>
+              <span class="context-copy"><strong>Playing in Living Room + Kitchen</strong><small>Current ad-hoc group · Living Room leads</small></span>
+              <span class="leader-tag">Live</span>
+            </div>
+
+            <div data-panel="move">
+              <div class="section-label"><span>Players</span><small>Choose one destination</small></div>
+              <div class="destinations">
+                <button class="destination selected" type="button" data-move-choice data-name="Bedroom" data-kind="player" aria-pressed="true">
+                  <span class="radio"></span><span class="device-icon">♫</span><span class="destination-copy"><strong>Bedroom</strong><small>Connected · not playing</small></span><span class="destination-meta">1 player</span>
+                </button>
+                <button class="destination" type="button" data-move-choice data-name="Office" data-kind="player" aria-pressed="false">
+                  <span class="radio"></span><span class="device-icon">♫</span><span class="destination-copy"><strong>Office</strong><small>Connected · paused</small></span><span class="destination-meta">1 player</span>
+                </button>
+                <button class="destination offline" type="button" disabled aria-disabled="true">
+                  <span class="radio"></span><span class="device-icon">♫</span><span class="destination-copy"><strong>Patio</strong><small>Offline</small></span><span class="destination-meta">Unavailable</span>
+                </button>
+              </div>
+              <div class="section-label"><span>Stored player groups</span><small>Presets stay unchanged</small></div>
+              <div class="destinations">
+                <button class="destination" type="button" data-move-choice data-name="Upstairs" data-kind="group" aria-pressed="false">
+                  <span class="radio"></span><span class="device-icon group-icon">⌂</span><span class="destination-copy"><strong>Upstairs</strong><small>Bedroom · Office</small></span><span class="destination-meta">2 players</span>
+                </button>
+                <button class="destination" type="button" data-move-choice data-name="Guest Wing" data-kind="group" aria-pressed="false">
+                  <span class="radio"></span><span class="device-icon group-icon">⌂</span><span class="destination-copy"><strong>Guest Wing</strong><small>Guest Room · Studio</small></span><span class="destination-meta">2 players</span>
+                </button>
+              </div>
+            </div>
+
+            <div data-panel="add" hidden>
+              <div class="ad-hoc-card">
+                <div class="ad-hoc-heading"><strong>Current ad-hoc group · 2 rooms</strong><span class="live-tag">Playing now</span></div>
+                <div class="member-chips"><span class="member-chip leader">Living Room · leader</span><span class="member-chip">Kitchen</span></div>
+                <p class="ad-hoc-hint">Added rooms join this group and follow its current leader. This does not save a new group preset.</p>
+              </div>
+              <div class="section-label"><span>Add connected players</span><small>Select one or more</small></div>
+              <div class="destinations">
+                <button class="destination selected" type="button" data-add-choice data-name="Bedroom" aria-pressed="true">
+                  <span class="checkbox">✓</span><span class="device-icon">♫</span><span class="destination-copy"><strong>Bedroom</strong><small>Connected · not in this group</small></span>
+                </button>
+                <button class="destination" type="button" data-add-choice data-name="Office" aria-pressed="false">
+                  <span class="checkbox"></span><span class="device-icon">♫</span><span class="destination-copy"><strong>Office</strong><small>Connected · not in this group</small></span>
+                </button>
+                <button class="destination offline" type="button" disabled aria-disabled="true">
+                  <span class="checkbox"></span><span class="device-icon">♫</span><span class="destination-copy"><strong>Patio</strong><small>Offline</small></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-footer">
+            <button class="primary" type="button" data-submit>Move playback to Bedroom</button>
+            <p class="footer-hint" data-footer-hint>The current rooms will leave playback. The destination becomes active.</p>
+          </div>
+        </section>
+        <div class="toast" data-toast role="status" hidden></div>
+      </section>
+
+      <aside class="side side-right" aria-label="Interaction notes">
+        <section class="side-card">
+          <h2>Move playback</h2>
+          <p>Single-select either one connected player or one stored player group. The action button names the chosen destination. Offline players are disabled.</p>
+        </section>
+        <section class="side-card">
+          <h2>Add rooms</h2>
+          <p>Multi-select individual players only. The live ad-hoc group and its leader are shown above the choices; saved groups are not modified or used as add targets.</p>
+        </section>
+        <section class="side-card">
+          <h2>Try the mock</h2>
+          <p>Switch the two actions, select a room or group, close the sheet to inspect the complete player, or tap the room chip to reopen it.</p>
+          <p class="pill-note">The preview keeps the current track, progress, transport, queue, and volume visible behind the sheet.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const sheet = document.querySelector("[data-sheet]");
+    const scrim = document.querySelector("[data-scrim]");
+    const playerPill = document.querySelector(".player-pill");
+    const closeButton = document.querySelector("[data-close]");
+    const sheetTitle = document.querySelector("[data-sheet-title]");
+    const submitButton = document.querySelector("[data-submit]");
+    const footerHint = document.querySelector("[data-footer-hint]");
+    const toast = document.querySelector("[data-toast]");
+    const panels = [...document.querySelectorAll("[data-panel]")];
+    const tabs = [...document.querySelectorAll("[data-tab]")];
+    let activeTab = "move";
+
+    function setSheetOpen(isOpen) {
+      sheet.hidden = !isOpen;
+      scrim.hidden = !isOpen;
+      playerPill.setAttribute("aria-expanded", String(isOpen));
+    }
+
+    function selectedMove() {
+      return document.querySelector("[data-move-choice].selected");
+    }
+
+    function selectedAdd() {
+      return [...document.querySelectorAll("[data-add-choice].selected")];
+    }
+
+    function updateAction() {
+      if (activeTab === "move") {
+        const selected = selectedMove();
+        const name = selected?.dataset.name;
+        const isGroup = selected?.dataset.kind === "group";
+        submitButton.disabled = !name;
+        submitButton.textContent = name
+          ? `Move playback to ${name}`
+          : "Choose a destination";
+        footerHint.textContent = isGroup
+          ? "Move playback to this stored group. The saved preset itself stays unchanged."
+          : "The current rooms will leave playback. The destination becomes active.";
+        sheetTitle.textContent = "Move playback";
+      } else {
+        const names = selectedAdd().map((item) => item.dataset.name);
+        const target = names.length === 1 ? names[0] : `${names.length} rooms`;
+        submitButton.disabled = names.length === 0;
+        submitButton.textContent = names.length
+          ? `Add ${target} to current group`
+          : "Choose rooms to add";
+        footerHint.textContent = "Added rooms follow Living Room. The current leader and ad-hoc group stay in place.";
+        sheetTitle.textContent = "Add rooms";
+      }
+    }
+
+    playerPill.addEventListener("click", () => setSheetOpen(true));
+    closeButton.addEventListener("click", () => setSheetOpen(false));
+    scrim.addEventListener("click", () => setSheetOpen(false));
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        activeTab = tab.dataset.tab;
+        tabs.forEach((item) => {
+          const selected = item === tab;
+          item.classList.toggle("selected", selected);
+          item.setAttribute("aria-selected", String(selected));
+        });
+        panels.forEach((panel) => {
+          panel.hidden = panel.dataset.panel !== activeTab;
+        });
+        toast.hidden = true;
+        updateAction();
+      });
+    });
+
+    document.querySelectorAll("[data-move-choice]").forEach((choice) => {
+      choice.addEventListener("click", () => {
+        document.querySelectorAll("[data-move-choice]").forEach((item) => {
+          const selected = item === choice;
+          item.classList.toggle("selected", selected);
+          item.setAttribute("aria-pressed", String(selected));
+        });
+        toast.hidden = true;
+        updateAction();
+      });
+    });
+
+    document.querySelectorAll("[data-add-choice]").forEach((choice) => {
+      choice.addEventListener("click", () => {
+        choice.classList.toggle("selected");
+        choice.setAttribute("aria-pressed", String(choice.classList.contains("selected")));
+        choice.querySelector(".checkbox").textContent = choice.classList.contains("selected") ? "✓" : "";
+        toast.hidden = true;
+        updateAction();
+      });
+    });
+
+    submitButton.addEventListener("click", () => {
+      if (activeTab === "move") {
+        const selected = selectedMove();
+        if (!selected) return;
+        toast.textContent = `Mock only: this would move playback to ${selected.dataset.name}. No LMS commands were sent.`;
+      } else {
+        const names = selectedAdd().map((item) => item.dataset.name);
+        if (!names.length) return;
+        toast.textContent = `Mock only: ${names.join(" + ")} would join Living Room + Kitchen. Living Room remains the leader.`;
+      }
+      toast.hidden = false;
+    });
+
+    updateAction();
+  </script>
+</body>
+</html>

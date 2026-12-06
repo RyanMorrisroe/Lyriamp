@@ -876,6 +876,72 @@ class LmsJsonRpcClientTest {
     }
 
     @Test
+    fun readsSyncGroupsWithTheirLeaderFirst() = runBlocking {
+        var capturedRequest: HttpRequestData? = null
+        val client = HttpClient(MockEngine { request ->
+            capturedRequest = request
+            respondJson(
+                """
+                {"id":1,"result":{"count":2,"syncgroups_loop":[
+                  {"sync_members":"leader,member"},
+                  {"sync_members":"master,bedroom,office"}
+                ]}}
+                """.trimIndent()
+            )
+        })
+
+        try {
+            val groups = LmsJsonRpcClient(client).getSyncGroups(LmsServerConnection("lms.local"))
+
+            assertEquals(
+                listOf(
+                    LmsSyncGroup(listOf("leader", "member")),
+                    LmsSyncGroup(listOf("master", "bedroom", "office"))
+                ),
+                groups
+            )
+            assertEquals("", capturedPlayerId(capturedRequest))
+            assertEquals(listOf("syncgroups", "?"), capturedCommand(capturedRequest))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun readsSingleSyncGroupFromFlatLmsResponse() = runBlocking {
+        val client = HttpClient(MockEngine {
+            respondJson(
+                """{"id":1,"result":{"count":2,"sync_members":"leader,member"}}"""
+            )
+        })
+
+        try {
+            assertEquals(
+                listOf(LmsSyncGroup(listOf("leader", "member"))),
+                LmsJsonRpcClient(client).getSyncGroups(LmsServerConnection("lms.local"))
+            )
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun treatsAnEmptySyncGroupsResultAsNoActiveGroups() = runBlocking {
+        val client = HttpClient(MockEngine {
+            respondJson("""{"id":1,"result":{}}""")
+        })
+
+        try {
+            assertEquals(
+                emptyList<LmsSyncGroup>(),
+                LmsJsonRpcClient(client).getSyncGroups(LmsServerConnection("lms.local"))
+            )
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun treatsLmsDashSyncResponseAsAnUnselectedPlayer() = runBlocking {
         val client = HttpClient(MockEngine {
             respondJson("""{"id":1,"result":{"_sync":"-"}}""")

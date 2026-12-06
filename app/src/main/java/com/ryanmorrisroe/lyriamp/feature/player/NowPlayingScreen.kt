@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,7 +86,7 @@ fun NowPlayingScreen(
     player: Player?,
     connectionViewModel: ConnectionViewModel,
     onBack: () -> Unit,
-    onChoosePlayer: () -> Unit,
+    onOpenPlayers: () -> Unit,
     onAddToQueue: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -131,56 +132,78 @@ fun NowPlayingScreen(
         .firstOrNull { it.id == connectionState.selectedPlayerId }
         ?.name
         ?.takeIf(String::isNotBlank)
+    val selectedPlayerCount = connectionState.selectedPlayerIds.size
+    val currentDestinationLabel = if (selectedPlayerCount > 1) {
+        "$selectedPlayerCount players"
+    } else {
+        currentPlayerName ?: "Players"
+    }
+    var isDestinationSheetOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(isDestinationSheetOpen, connectionState.activeConnection) {
+        if (isDestinationSheetOpen && connectionState.activeConnection != null) {
+            while (true) {
+                connectionViewModel.refreshPlayerStatuses()
+                delay(5_000)
+            }
+        }
+    }
     val scrollState = rememberScrollState()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("Now Playing") },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.semantics { contentDescription = "Back" }
-                        ) {
-                            BackArrowIcon(
-                                MaterialTheme.colorScheme.onSurface,
-                                Modifier.size(24.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                "Now Playing",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = onChoosePlayer,
-                            modifier = Modifier.semantics {
-                                contentDescription =
-                                    "Change player, ${currentPlayerName ?: "Players"}"
-                            }
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.semantics { contentDescription = "Back" }
                             ) {
-                                PlayerGlyphIcon(
-                                    PlayerGlyph.SPEAKER,
+                                BackArrowIcon(
                                     MaterialTheme.colorScheme.onSurface,
                                     Modifier.size(24.dp)
                                 )
-                                Text(
-                                    currentPlayerName ?: "Players",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            }
+                        },
+                        actions = {
+                            TextButton(
+                                onClick = onOpenPlayers,
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Choose player"
+                                }
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PlayerGlyphIcon(
+                                        PlayerGlyph.SPEAKER,
+                                        MaterialTheme.colorScheme.onSurface,
+                                        Modifier.size(24.dp)
+                                    )
+                                    Text(
+                                        currentDestinationLabel,
+                                        modifier = Modifier.widthIn(max = 120.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
-                    }
-                )
-                NowPlayingDismissHandle(onDismiss = onBack)
+                    )
+                    NowPlayingDismissHandle(onDismiss = onBack)
+                }
             }
-        }
-    ) { contentPadding ->
-        Column(
+        ) { contentPadding ->
+            Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
@@ -342,7 +365,7 @@ fun NowPlayingScreen(
             connectionState.playerPlaybackOptions?.let { options ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
@@ -356,6 +379,7 @@ fun NowPlayingScreen(
                             connectionViewModel.sendPlayerCommand(LmsPlayerCommand.SetShuffleMode(next))
                         },
                         enabled = !connectionState.isSendingPlayerCommand,
+                        modifier = Modifier.weight(1f),
                         leadingIcon = {
                             PlayerGlyphIcon(
                                 PlayerGlyph.SHUFFLE,
@@ -363,8 +387,38 @@ fun NowPlayingScreen(
                                 Modifier.size(18.dp)
                             )
                         },
-                        label = { Text("Shuffle · ${options.shuffleMode.displayName()}") }
+                        label = {
+                            Text(
+                                "Shuffle · ${options.shuffleMode.displayName()}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
+                    IconButton(
+                        onClick = { isDestinationSheetOpen = true },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surface,
+                                RoundedCornerShape(50)
+                            )
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(50)
+                            )
+                            .semantics {
+                                contentDescription = "Transfer playback"
+                            }
+                            .testTag("now-playing-transfer")
+                    ) {
+                        PlayerGlyphIcon(
+                            PlayerGlyph.TRANSFER,
+                            MaterialTheme.colorScheme.onSurface,
+                            Modifier.size(18.dp)
+                        )
+                    }
                     FilterChip(
                         selected = options.repeatMode != LmsRepeatMode.OFF,
                         onClick = {
@@ -376,6 +430,7 @@ fun NowPlayingScreen(
                             connectionViewModel.sendPlayerCommand(LmsPlayerCommand.SetRepeatMode(next))
                         },
                         enabled = !connectionState.isSendingPlayerCommand,
+                        modifier = Modifier.weight(1f),
                         leadingIcon = {
                             PlayerGlyphIcon(
                                 if (options.repeatMode == LmsRepeatMode.TRACK) {
@@ -387,7 +442,13 @@ fun NowPlayingScreen(
                                 Modifier.size(18.dp)
                             )
                         },
-                        label = { Text("Repeat · ${options.repeatMode.displayName()}") }
+                        label = {
+                            Text(
+                                "Repeat · ${options.repeatMode.displayName()}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
                 }
             }
@@ -444,6 +505,26 @@ fun NowPlayingScreen(
             connectionState.playerMixerErrorMessage?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
+        }
+        }
+        if (isDestinationSheetOpen && connectionState.activeConnection != null) {
+            PlaybackDestinationSheet(
+                state = connectionState,
+                onDismiss = { isDestinationSheetOpen = false },
+                onMoveToPlayer = { playerId ->
+                    connectionViewModel.movePlaybackToPlayer(playerId) {
+                        isDestinationSheetOpen = false
+                    }
+                },
+                onMoveToGroup = { groupId ->
+                    connectionViewModel.movePlaybackToGroup(groupId) {
+                        isDestinationSheetOpen = false
+                    }
+                },
+                onUpdateMultiroom = { playerIds ->
+                    connectionViewModel.updateCurrentMultiroomGroup(playerIds)
+                }
+            )
         }
     }
 }
@@ -1006,6 +1087,7 @@ private enum class PlayerGlyph {
     REPEAT_ONE,
     SHUFFLE,
     SPEAKER,
+    TRANSFER,
     DRAG_HANDLE
 }
 
@@ -1138,6 +1220,14 @@ private fun PlayerGlyphIcon(
                     radius = 2f * unit,
                     center = Offset(12f * unit, 7f * unit)
                 )
+            }
+            PlayerGlyph.TRANSFER -> {
+                line(4f, 8f, 18f, 8f)
+                line(15f, 5f, 18f, 8f)
+                line(15f, 11f, 18f, 8f)
+                line(20f, 16f, 6f, 16f)
+                line(9f, 13f, 6f, 16f)
+                line(9f, 19f, 6f, 16f)
             }
             PlayerGlyph.DRAG_HANDLE -> {
                 for (x in listOf(8f, 16f)) {

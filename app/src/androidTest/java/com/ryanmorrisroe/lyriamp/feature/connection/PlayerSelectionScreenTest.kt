@@ -126,10 +126,36 @@ class PlayerSelectionScreenTest {
             viewModel.uiState.value.selectedPlayerIds.size == 2 &&
                 remote.syncCommands.isNotEmpty()
         }
-        compose.onNodeWithText("Song A · Artist A").assertExists()
+        compose.onNodeWithText("Song A").assertExists()
         assertEquals(listOf("room-a", "room-b"), viewModel.uiState.value.selectedPlayerIds)
         assertEquals(listOf("room-a" to "room-b"), remote.syncCommands)
         assertNull(selectedForLibrary)
+    }
+
+    @Test
+    fun removingAPlayerFromTheSelectionKeepsPlaybackAndQueueUntouched() {
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(remote)
+        viewModel.selectPlayer("room-a")
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerIds == listOf("room-a")
+        }
+        viewModel.addPlayerToCurrentSelection("room-b")
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerIds == listOf("room-a", "room-b") &&
+                !viewModel.uiState.value.isApplyingPlayerSelection
+        }
+        showScreen(viewModel)
+
+        compose.onNodeWithTag("player-selection-remove-room-b").performClick()
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerIds == listOf("room-a") &&
+                !viewModel.uiState.value.isApplyingPlayerSelection
+        }
+
+        assertTrue(remote.stoppedPlayers.isEmpty())
+        assertEquals(0, remote.queueMutationCount)
+        assertEquals("room-a", viewModel.uiState.value.selectedPlayerId)
     }
 
     @Test
@@ -344,6 +370,8 @@ class PlayerSelectionScreenTest {
 
     private class FakePlayerRemoteGateway : LmsPlayerRemoteGateway {
         val syncCommands = mutableListOf<Pair<String, String>>()
+        val stoppedPlayers = mutableListOf<String>()
+        var queueMutationCount = 0
         private val syncedPlayers = linkedSetOf<String>()
 
         override suspend fun getPlayerStatus(
@@ -363,6 +391,8 @@ class PlayerSelectionScreenTest {
             connection: LmsServerConnection,
             playerId: String
         ) = syncedPlayers.takeIf { playerId in it }?.toList() ?: listOf(playerId)
+
+        override suspend fun getSyncGroups(connection: LmsServerConnection) = emptyList<com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup>()
 
         override suspend fun syncPlayers(
             connection: LmsServerConnection,
@@ -390,20 +420,26 @@ class PlayerSelectionScreenTest {
             playerId: String,
             item: LmsLibraryItem,
             position: LmsQueueAddPosition
-        ) = Unit
+        ) {
+            queueMutationCount++
+        }
 
         override suspend fun removeQueueItem(
             connection: LmsServerConnection,
             playerId: String,
             index: Int
-        ) = Unit
+        ) {
+            queueMutationCount++
+        }
 
         override suspend fun moveQueueItem(
             connection: LmsServerConnection,
             playerId: String,
             fromIndex: Int,
             toIndex: Int
-        ) = Unit
+        ) {
+            queueMutationCount++
+        }
 
         override suspend fun getPlayerMixerState(
             connection: LmsServerConnection,
@@ -419,7 +455,9 @@ class PlayerSelectionScreenTest {
             connection: LmsServerConnection,
             playerId: String,
             command: LmsPlayerCommand
-        ) = Unit
+        ) {
+            if (command == LmsPlayerCommand.Stop) stoppedPlayers += playerId
+        }
     }
 
     private class FakePlayerGroupRepository(
