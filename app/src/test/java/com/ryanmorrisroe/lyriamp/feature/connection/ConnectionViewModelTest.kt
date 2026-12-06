@@ -518,6 +518,91 @@ class ConnectionViewModelTest {
     }
 
     @Test
+    fun muteCommandReconcilesDelayedMixerStateAndKeepsRequestedLabelOnTimeout() {
+        runViewModelTest {
+            var actualMuted = false
+            var previousMuted = false
+            var staleReadsRemaining = 0
+            val sentCommands = mutableListOf<LmsPlayerCommand>()
+            val remoteGateway = object : TestPlayerRemoteGateway() {
+                override suspend fun getPlayerStatus(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ) = LmsPlayerStatus(
+                    mode = LmsPlaybackMode.STOPPED,
+                    title = null,
+                    artist = null,
+                    album = null,
+                    positionSeconds = 0.0,
+                    durationSeconds = 0.0,
+                    canSeek = false
+                )
+
+                override suspend fun getPlayerMixerState(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ): LmsPlayerMixerState {
+                    if (staleReadsRemaining == -1) {
+                        return LmsPlayerMixerState(42, previousMuted)
+                    }
+                    if (staleReadsRemaining > 0) {
+                        staleReadsRemaining--
+                        return LmsPlayerMixerState(42, previousMuted)
+                    }
+                    return LmsPlayerMixerState(42, actualMuted)
+                }
+
+                override suspend fun sendCommand(
+                    connection: LmsServerConnection,
+                    playerId: String,
+                    command: LmsPlayerCommand
+                ) {
+                    sentCommands += command
+                    if (command is LmsPlayerCommand.SetMuted) {
+                        previousMuted = actualMuted
+                        actualMuted = command.muted
+                        staleReadsRemaining = if (command.muted) 1 else -1
+                    }
+                }
+            }
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 1) },
+                LmsPlayerDirectory {
+                    listOf(LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true))
+                },
+                remoteGateway
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+
+            viewModel.sendPlayerCommand(LmsPlayerCommand.SetMuted(true))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.playerMixerState?.isMuted == true)
+            assertNull(viewModel.uiState.value.playerMixerErrorMessage)
+
+            viewModel.sendPlayerCommand(LmsPlayerCommand.SetMuted(false))
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(
+                    LmsPlayerCommand.SetMuted(true),
+                    LmsPlayerCommand.SetMuted(false)
+                ),
+                sentCommands
+            )
+            assertTrue(viewModel.uiState.value.playerMixerState?.isMuted == false)
+            assertEquals(
+                "Mute state could not be confirmed.",
+                viewModel.uiState.value.playerMixerErrorMessage
+            )
+        }
+    }
+
+    @Test
     fun refreshingPlayerStatusPublishesTheLatestPosition() {
         runViewModelTest {
             var positionSeconds = 12.0

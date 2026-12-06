@@ -1589,9 +1589,30 @@ class ConnectionViewModel(
         viewModelScope.launch {
             try {
                 playerRemoteGateway.sendCommand(connection, playerId, command)
+                if (command is LmsPlayerCommand.SetMuted) {
+                    mutableUiState.update {
+                        if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
+                            it.copy(
+                                playerMixerState = it.playerMixerState?.copy(
+                                    isMuted = command.muted
+                                )
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
                 refreshNowPlayingAfterAction(refreshQueue = updatesQueue)
                 val mixerState = if (updatesMixer) {
-                    playerRemoteGateway.getPlayerMixerState(connection, playerId)
+                    if (command is LmsPlayerCommand.SetMuted) {
+                        getPlayerMixerStateAfterMuteCommand(
+                            connection,
+                            playerId,
+                            command.muted
+                        )
+                    } else {
+                        playerRemoteGateway.getPlayerMixerState(connection, playerId)
+                    }
                 } else {
                     null
                 }
@@ -1604,8 +1625,20 @@ class ConnectionViewModel(
                     if (it.selectedPlayerId == playerId && it.activeConnection == connection) {
                         it.copy(
                             isSendingPlayerCommand = false,
-                            playerMixerState = mixerState ?: it.playerMixerState,
+                            playerMixerState = when {
+                                command is LmsPlayerCommand.SetMuted && mixerState != null ->
+                                    mixerState.copy(isMuted = command.muted)
+                                else -> mixerState ?: it.playerMixerState
+                            },
                             isLoadingMixerState = false,
+                            playerMixerErrorMessage = if (
+                                command is LmsPlayerCommand.SetMuted &&
+                                mixerState?.isMuted != command.muted
+                            ) {
+                                "Mute state could not be confirmed."
+                            } else {
+                                null
+                            },
                             playerPlaybackOptions = playbackOptions ?: it.playerPlaybackOptions,
                             isLoadingPlaybackOptions = false,
                             playerErrorMessage = null
@@ -1641,6 +1674,20 @@ class ConnectionViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun getPlayerMixerStateAfterMuteCommand(
+        connection: LmsServerConnection,
+        playerId: String,
+        muted: Boolean
+    ): LmsPlayerMixerState {
+        var mixerState = playerRemoteGateway.getPlayerMixerState(connection, playerId)
+        for (delayMillis in MUTE_STATE_REFRESH_DELAYS_MILLIS) {
+            if (mixerState.isMuted == muted) return mixerState
+            delay(delayMillis)
+            mixerState = playerRemoteGateway.getPlayerMixerState(connection, playerId)
+        }
+        return mixerState
     }
 
     fun setPlayerPower(playerId: String, poweredOn: Boolean) {
@@ -2117,6 +2164,7 @@ class ConnectionViewModel(
     }
 
     private companion object {
+        val MUTE_STATE_REFRESH_DELAYS_MILLIS = listOf(250L, 500L, 750L)
         const val QUEUE_PAGE_SIZE = 100
         const val MAX_GROUP_NAME_LENGTH = 32
     }
