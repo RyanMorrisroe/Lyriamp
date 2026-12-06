@@ -14,6 +14,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerCommand
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerMixerState
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerPlaybackOptions
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerQueuePage
+import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerDirectory
 import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueAddPosition
@@ -23,6 +24,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerRemoteGateway
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerStatus
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
+import com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.data.lms.endpointKey
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
@@ -38,6 +40,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private const val PLAYBACK_HANDOFF_STATUS_ATTEMPTS = 5
+private const val PLAYBACK_HANDOFF_STATUS_INTERVAL_MS = 300L
 
 data class ConnectionUiState(
     val host: String = "",
@@ -80,6 +85,8 @@ data class ConnectionUiState(
     val playerMixerErrorMessage: String? = null,
     val playerPlaybackOptionsErrorMessage: String? = null,
     val playerQueueErrorMessage: String? = null,
+    val isTransferringPlayback: Boolean = false,
+    val playbackTransferErrorMessage: String? = null,
     val powerUpdatingPlayerId: String? = null,
     val playerPowerErrorMessage: String? = null,
     val errorMessage: String? = null,
@@ -327,6 +334,8 @@ class ConnectionViewModel(
                         playerGroups = emptyList(),
                         groupBuilderPlayerIds = emptyList(),
                         isApplyingPlayerSelection = false,
+                        isTransferringPlayback = false,
+                        playbackTransferErrorMessage = null,
                         isSavingPlayerGroup = false,
                         removingPlayerGroupId = null,
                         playerGroupMessage = null,
@@ -491,7 +500,7 @@ class ConnectionViewModel(
 
     fun setGroupBuilderPlayerSelected(playerId: String, selected: Boolean) {
         val state = mutableUiState.value
-        if (state.isApplyingPlayerSelection) return
+        if (state.isApplyingPlayerSelection || state.isTransferringPlayback) return
         val player = state.players.firstOrNull { it.id == playerId } ?: return
         if (selected && !player.connected) return
         val ids = state.groupBuilderPlayerIds
@@ -653,6 +662,288 @@ class ConnectionViewModel(
         }
     }
 
+    fun movePlaybackToPlayer(playerId: String, onApplied: (() -> Unit)? = null) {
+        val state = mutableUiState.value
+        if (state.players.none { it.id == playerId && it.connected }) {
+            mutableUiState.update {
+                it.copy(playbackTransferErrorMessage = "This player is not connected.")
+            }
+            return
+        }
+        startPlaybackTransfer(listOf(playerId), isAddOperation = false, onApplied = onApplied)
+    }
+
+    fun movePlaybackToGroup(groupId: String, onApplied: (() -> Unit)? = null) {
+        val state = mutableUiState.value
+        val connection = state.activeConnection
+        val group = state.playerGroups.firstOrNull { it.id == groupId }
+        if (connection == null || group == null || group.endpointKey != connection.endpointKey()) {
+            mutableUiState.update {
+                it.copy(playbackTransferErrorMessage = "This saved player group is no longer available.")
+            }
+            return
+        }
+        val connectedIds = state.players.filter(LmsPlayer::connected).map(LmsPlayer::id).toSet()
+        val destinationIds = group.playerIds.filter(connectedIds::contains)
+        if (destinationIds.isEmpty()) {
+            mutableUiState.update {
+                it.copy(playbackTransferErrorMessage = "No players in this saved group are connected.")
+            }
+            return
+        }
+        startPlaybackTransfer(destinationIds, isAddOperation = false, onApplied = onApplied)
+    }
+
+    fun addRoomsToCurrentGroup(playerIds: List<String>, onApplied: (() -> Unit)? = null) {
+        val state = mutableUiState.value
+        val additions = playerIds.distinct().filterNot { it in state.selectedPlayerIds }
+        if (additions.isEmpty()) return
+        if (state.selectedPlayerId == null) {
+            mutableUiState.update {
+                it.copy(playbackTransferErrorMessage = "Choose a player before adding rooms.")
+            }
+            return
+        }
+        if (additions.any { id -> state.players.none { it.id == id && it.connected } }) {
+            mutableUiState.update {
+                it.copy(playbackTransferErrorMessage = "Only connected players can be added.")
+            }
+            return
+        }
+        startPlaybackTransfer(additions, isAddOperation = true, onApplied = onApplied)
+    }
+
+    private fun startPlaybackTransfer(
+        requestedPlayerIds: List<String>,
+        isAddOperation: Boolean,
+        onApplied: (() -> Unit)?
+    ) {
+        val state = mutableUiState.value
+        val connection = state.activeConnection ?: return
+        val sourcePlayerId = state.selectedPlayerId ?: return
+        if (state.isTransferringPlayback || state.isApplyingPlayerSelection) return
+        val destinationIds = requestedPlayerIds.distinct()
+        if (destinationIds.isEmpty()) return
+        if (destinationIds.any { id -> state.players.none { it.id == id && it.connected } }) {
+            mutableUiState.update {
+                it.copy(playbackTransferErrorMessage = "Only connected players can be selected.")
+            }
+            return
+        }
+        mutableUiState.update {
+            it.copy(isTransferringPlayback = true, playbackTransferErrorMessage = null)
+        }
+        playerSelectionJob = viewModelScope.launch {
+            var commandsStarted = false
+            try {
+                val syncGroups = playerRemoteGateway.getSyncGroups(connection)
+                val sourceGroup = syncGroups.firstOrNull { sourcePlayerId in it.playerIds }
+                val sourceLeaderId = sourceGroup?.leaderPlayerId ?: sourcePlayerId
+                val sourcePlayerIds = sourceGroup?.playerIds ?: listOf(sourcePlayerId)
+                val sourceStatus = playerRemoteGateway.getPlayerStatus(connection, sourceLeaderId)
+                if (sourceStatus.mode == LmsPlaybackMode.UNKNOWN) {
+                    throw LmsProtocolException("Could not verify the current playback state.")
+                }
+
+                val targetPlayerIds = if (isAddOperation) {
+                    (sourcePlayerIds + destinationIds).distinct()
+                } else {
+                    destinationIds
+                }
+                val targetLeaderId = if (isAddOperation || sourceLeaderId in targetPlayerIds) {
+                    sourceLeaderId
+                } else {
+                    targetPlayerIds.first()
+                }
+                val sourceOnlyPlayerIds = sourcePlayerIds.filterNot(targetPlayerIds.toSet()::contains)
+                val currentGroupPlayerIds = sourcePlayerIds.toMutableSet()
+
+                if (targetLeaderId !in currentGroupPlayerIds) {
+                    commandsStarted = true
+                    playerRemoteGateway.syncPlayers(connection, sourceLeaderId, targetLeaderId)
+                    currentGroupPlayerIds += targetLeaderId
+                }
+                targetPlayerIds.filterNot { it == targetLeaderId }.forEach { playerId ->
+                    if (playerId !in currentGroupPlayerIds) {
+                        commandsStarted = true
+                        playerRemoteGateway.syncPlayers(connection, sourceLeaderId, playerId)
+                        currentGroupPlayerIds += playerId
+                    }
+                }
+
+                if (isAddOperation) {
+                    verifySyncGroup(
+                        connection = connection,
+                        expectedLeaderId = sourceLeaderId,
+                        expectedPlayerIds = targetPlayerIds.toSet()
+                    )
+                } else {
+                    awaitMatchingPlayback(connection, sourceStatus, targetLeaderId)
+                    val remainingSourceOnly = sourceOnlyPlayerIds.filter(currentGroupPlayerIds::contains)
+                    remainingSourceOnly.filterNot { it == sourceLeaderId }.forEach { playerId ->
+                        commandsStarted = true
+                        playerRemoteGateway.unsyncPlayer(connection, playerId)
+                        currentGroupPlayerIds.remove(playerId)
+                    }
+                    verifySyncGroup(
+                        connection = connection,
+                        expectedLeaderId = sourceLeaderId,
+                        expectedPlayerIds = targetPlayerIds.toSet() + sourceLeaderId
+                    )
+                    if (targetLeaderId != sourceLeaderId) {
+                        commandsStarted = true
+                        playerRemoteGateway.unsyncPlayer(connection, sourceLeaderId)
+                        verifySyncGroup(
+                            connection = connection,
+                            expectedLeaderId = targetLeaderId,
+                            expectedPlayerIds = targetPlayerIds.toSet()
+                        )
+                        awaitMatchingPlayback(connection, sourceStatus, targetLeaderId)
+                    }
+                    sourceOnlyPlayerIds.forEach { playerId ->
+                        commandsStarted = true
+                        playerRemoteGateway.sendCommand(
+                            connection,
+                            playerId,
+                            LmsPlayerCommand.Stop
+                        )
+                    }
+                }
+
+                if (mutableUiState.value.activeConnection != connection) return@launch
+                val leader = mutableUiState.value.players.firstOrNull { it.id == targetLeaderId }
+                    ?: throw LmsProtocolException("The playback destination is no longer available.")
+                activePlayerStore?.select(
+                    LmsActivePlayer(connection, leader.id, leader.name, targetPlayerIds)
+                )
+                mutableUiState.update {
+                    if (it.activeConnection == connection) {
+                        it.copy(
+                            selectedPlayerId = targetLeaderId,
+                            selectedPlayerIds = targetPlayerIds,
+                            isTransferringPlayback = false,
+                            playbackTransferErrorMessage = null
+                        )
+                    } else {
+                        it
+                    }
+                }
+                loadSelectedPlayerDetails(connection, targetLeaderId)
+                onApplied?.invoke()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                var reconciled = !commandsStarted
+                if (commandsStarted && mutableUiState.value.activeConnection == connection) {
+                    reconciled = try {
+                        reconcilePlayerSelectionFromLms(connection, requestedPlayerIds, sourcePlayerId)
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                val failureReason = exception.message
+                    ?.replace('\n', ' ')
+                    ?.replace('\r', ' ')
+                    ?.take(180)
+                    ?.takeIf(String::isNotBlank)
+                    ?: "Unexpected server error."
+                mutableUiState.update {
+                    if (it.activeConnection == connection) {
+                        it.copy(
+                            isTransferringPlayback = false,
+                            playbackTransferErrorMessage = when {
+                                !commandsStarted ->
+                                    "Could not transfer playback: $failureReason"
+                                reconciled ->
+                                    "Playback transfer was only partially applied ($failureReason). Check the current group and try again."
+                                else ->
+                                    "Playback may have partially changed ($failureReason). Verify the group on the server."
+                            }
+                        )
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitMatchingPlayback(
+        connection: LmsServerConnection,
+        sourceStatus: LmsPlayerStatus,
+        destinationLeaderId: String
+    ) {
+        repeat(PLAYBACK_HANDOFF_STATUS_ATTEMPTS) { attempt ->
+            val destinationStatus =
+                playerRemoteGateway.getPlayerStatus(connection, destinationLeaderId)
+            if (sourceStatus.matchesTransferredPlayback(destinationStatus)) return
+            if (attempt < PLAYBACK_HANDOFF_STATUS_ATTEMPTS - 1) {
+                delay(PLAYBACK_HANDOFF_STATUS_INTERVAL_MS)
+            }
+        }
+        throw LmsProtocolException("The destination did not start the current playback.")
+    }
+
+    private suspend fun verifySyncGroup(
+        connection: LmsServerConnection,
+        expectedLeaderId: String,
+        expectedPlayerIds: Set<String>
+    ) {
+        if (expectedPlayerIds.size == 1) {
+            val groups = playerRemoteGateway.getSyncGroups(connection)
+            if (groups.none { expectedLeaderId in it.playerIds }) return
+            throw LmsProtocolException("LMS did not separate the destination player.")
+        }
+        val group = playerRemoteGateway.getSyncGroups(connection)
+            .firstOrNull { expectedLeaderId in it.playerIds }
+            ?: throw LmsProtocolException("LMS did not create the requested sync group.")
+        if (group.leaderPlayerId != expectedLeaderId || group.playerIds.toSet() != expectedPlayerIds) {
+            throw LmsProtocolException("LMS did not apply the requested player group and leader.")
+        }
+    }
+
+    private suspend fun reconcilePlayerSelectionFromLms(
+        connection: LmsServerConnection,
+        preferredPlayerIds: List<String>,
+        fallbackPlayerId: String
+    ): Boolean {
+        val groups = playerRemoteGateway.getSyncGroups(connection)
+        val observedGroup = preferredPlayerIds.firstNotNullOfOrNull { preferredId ->
+            groups.firstOrNull { preferredId in it.playerIds }
+        } ?: groups.firstOrNull { fallbackPlayerId in it.playerIds }
+        val playerId = observedGroup?.leaderPlayerId
+            ?: preferredPlayerIds.firstOrNull { id -> mutableUiState.value.players.any { it.id == id } }
+            ?: fallbackPlayerId
+        val state = mutableUiState.value
+        val player = state.players.firstOrNull { it.id == playerId } ?: return false
+        val selectedIds = observedGroup?.playerIds ?: listOf(playerId)
+        activePlayerStore?.select(LmsActivePlayer(connection, playerId, player.name, selectedIds))
+        mutableUiState.update {
+            if (it.activeConnection == connection) {
+                it.copy(selectedPlayerId = playerId, selectedPlayerIds = selectedIds)
+            } else {
+                it
+            }
+        }
+        loadSelectedPlayerDetails(connection, playerId)
+        return true
+    }
+
+    private fun LmsPlayerStatus.matchesTransferredPlayback(other: LmsPlayerStatus): Boolean {
+        if (mode != other.mode) return false
+        if (mode == LmsPlaybackMode.STOPPED) return true
+        val currentTrackId = trackId?.takeIf(String::isNotBlank)
+        val otherTrackId = other.trackId?.takeIf(String::isNotBlank)
+        if (currentTrackId != null && otherTrackId != null) return currentTrackId == otherTrackId
+        val currentTitle = title?.takeIf(String::isNotBlank) ?: return false
+        val otherTitle = other.title?.takeIf(String::isNotBlank) ?: return false
+        return currentTitle.equals(otherTitle, ignoreCase = true) &&
+            (artist.isNullOrBlank() || other.artist.isNullOrBlank() ||
+                artist.equals(other.artist, ignoreCase = true))
+    }
+
     private fun applyPlayerSelection(
         requestedPlayerIds: List<String>,
         onApplied: (() -> Unit)? = null,
@@ -661,7 +952,7 @@ class ConnectionViewModel(
     ) {
         val state = mutableUiState.value
         val connection = state.activeConnection ?: return
-        if (state.isApplyingPlayerSelection) return
+        if (state.isApplyingPlayerSelection || state.isTransferringPlayback) return
         val playerIds = requestedPlayerIds.distinct()
         if (playerIds.any { id -> state.players.none { it.id == id && it.connected } }) {
             mutableUiState.update {
@@ -992,7 +1283,10 @@ class ConnectionViewModel(
         val currentState = mutableUiState.value
         val connection = currentState.activeConnection ?: return
         val playerId = currentState.selectedPlayerId ?: return
-        if (currentState.isSendingPlayerCommand || currentState.isLoadingPlayerStatus) return
+        if (currentState.isTransferringPlayback ||
+            currentState.isSendingPlayerCommand ||
+            currentState.isLoadingPlayerStatus
+        ) return
 
         try {
             val status = playerRemoteGateway.getPlayerStatus(connection, playerId)
@@ -1260,7 +1554,7 @@ class ConnectionViewModel(
         val currentState = mutableUiState.value
         val connection = currentState.activeConnection ?: return
         val playerId = currentState.selectedPlayerId ?: return
-        if (currentState.isSendingPlayerCommand) return
+        if (currentState.isSendingPlayerCommand || currentState.isTransferringPlayback) return
         val updatesMixer = command is LmsPlayerCommand.SetVolume ||
             command is LmsPlayerCommand.SetMuted
         val updatesPlaybackOptions = command is LmsPlayerCommand.SetShuffleMode ||
@@ -1536,6 +1830,8 @@ class ConnectionViewModel(
                 playerGroups = emptyList(),
                 groupBuilderPlayerIds = emptyList(),
                 isApplyingPlayerSelection = false,
+                isTransferringPlayback = false,
+                playbackTransferErrorMessage = null,
                 isSavingPlayerGroup = false,
                 removingPlayerGroupId = null,
                 playerGroupMessage = null,
@@ -1693,6 +1989,8 @@ class ConnectionViewModel(
                 playerGroups = emptyList(),
                 groupBuilderPlayerIds = emptyList(),
                 isApplyingPlayerSelection = false,
+                isTransferringPlayback = false,
+                playbackTransferErrorMessage = null,
                 isSavingPlayerGroup = false,
                 removingPlayerGroupId = null,
                 playerGroupMessage = null,
@@ -1734,6 +2032,8 @@ class ConnectionViewModel(
                 playerGroups = emptyList(),
                 groupBuilderPlayerIds = emptyList(),
                 isApplyingPlayerSelection = false,
+                isTransferringPlayback = false,
+                playbackTransferErrorMessage = null,
                 isSavingPlayerGroup = false,
                 removingPlayerGroupId = null,
                 playerGroupMessage = null,

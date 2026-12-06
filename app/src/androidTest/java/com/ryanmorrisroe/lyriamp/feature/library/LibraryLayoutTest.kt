@@ -450,6 +450,8 @@ class LibraryLayoutTest {
                 playerId: String
             ) = listOf(playerId)
 
+            override suspend fun getSyncGroups(connection: LmsServerConnection) = emptyList<com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup>()
+
             override suspend fun syncPlayers(
                 connection: LmsServerConnection,
                 leaderPlayerId: String,

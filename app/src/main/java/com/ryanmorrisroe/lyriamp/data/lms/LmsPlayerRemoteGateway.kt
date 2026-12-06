@@ -47,6 +47,19 @@ data class LmsPlayerPlaybackOptions(
     val repeatMode: LmsRepeatMode
 )
 
+data class LmsSyncGroup(val playerIds: List<String>) {
+    init {
+        require(playerIds.size >= 2) { "A sync group must contain at least two players." }
+        require(playerIds.all(String::isNotBlank)) { "Player IDs cannot be blank." }
+        require(playerIds.distinct().size == playerIds.size) {
+            "A sync group cannot contain duplicate players."
+        }
+    }
+
+    val leaderPlayerId: String
+        get() = playerIds.first()
+}
+
 enum class LmsShuffleMode(val cliValue: Int) {
     OFF(0),
     SONGS(1),
@@ -120,6 +133,8 @@ interface LmsPlayerRemoteGateway {
     suspend fun getPlayerStatus(connection: LmsServerConnection, playerId: String): LmsPlayerStatus
 
     suspend fun getSyncGroupMembers(connection: LmsServerConnection, playerId: String): List<String>
+
+    suspend fun getSyncGroups(connection: LmsServerConnection): List<LmsSyncGroup>
 
     suspend fun syncPlayers(
         connection: LmsServerConnection,

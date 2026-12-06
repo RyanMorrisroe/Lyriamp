@@ -364,6 +364,8 @@ class PlayerSelectionScreenTest {
             playerId: String
         ) = syncedPlayers.takeIf { playerId in it }?.toList() ?: listOf(playerId)
 
+        override suspend fun getSyncGroups(connection: LmsServerConnection) = emptyList<com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup>()
+
         override suspend fun syncPlayers(
             connection: LmsServerConnection,
             leaderPlayerId: String,

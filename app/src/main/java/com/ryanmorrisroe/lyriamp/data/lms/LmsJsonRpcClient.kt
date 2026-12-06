@@ -445,6 +445,32 @@ class LmsJsonRpcClient(
             .distinct()
     }
 
+    override suspend fun getSyncGroups(connection: LmsServerConnection): List<LmsSyncGroup> {
+        val result = request(connection, "", syncGroupsQueryCommand())
+        val groups = result["syncgroups_loop"] as? JsonArray
+            ?: if (result.containsKey("sync_members")) {
+                JsonArray(listOf(result))
+            } else if (result.isEmpty() || result["count"].asInt() == 0) {
+                return emptyList()
+            } else {
+                throw LmsProtocolException("LMS response did not include its sync groups.")
+            }
+        return groups.map { element ->
+            val group = element as? JsonObject
+                ?: throw LmsProtocolException("LMS returned an invalid sync group.")
+            val rawMembers = group["sync_members"].asText()
+                ?: throw LmsProtocolException("LMS sync group did not include its members.")
+            val members = rawMembers.split(',')
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+            try {
+                LmsSyncGroup(members)
+            } catch (exception: IllegalArgumentException) {
+                throw LmsProtocolException("LMS returned an invalid sync group.", exception)
+            }
+        }
+    }
+
     override suspend fun syncPlayers(
         connection: LmsServerConnection,
         leaderPlayerId: String,
@@ -685,6 +711,11 @@ class LmsJsonRpcClient(
 
     private fun syncGroupQueryCommand() = buildJsonArray {
         add(JsonPrimitive("sync"))
+        add(JsonPrimitive("?"))
+    }
+
+    private fun syncGroupsQueryCommand() = buildJsonArray {
+        add(JsonPrimitive("syncgroups"))
         add(JsonPrimitive("?"))
     }
 
