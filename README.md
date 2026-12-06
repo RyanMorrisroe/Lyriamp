@@ -2,7 +2,7 @@
 
 Lyriamp is a native Android remote controller for [Lyrion Music Server (LMS)](https://lyrion.org/). The app sends LMS JSON-RPC commands to a server and controls its connected players; audio playback remains on those players.
 
-> **Project status:** Lyriamp connects to LMS, browses its media library, controls selected players, and manages the active player's upcoming queue. Connected players can be grouped for synchronized playback, and named group presets are stored locally per server. The current track stays fixed while upcoming items can be added, moved, or removed.
+> **Project status:** Lyriamp connects to LMS, browses its media library, controls selected players, and manages the active player's upcoming queue. Connected players can be grouped for synchronized playback, with named group and room-route presets stored locally per server. Journey runs preserve their route snapshot and stop across restarts. The current track stays fixed while upcoming items can be added, moved, or removed.
 
 ## Features
 
@@ -23,6 +23,7 @@ Lyriamp is a native Android remote controller for [Lyrion Music Server (LMS)](ht
 - View current track title, artist, album, playback position, and duration.
 - Open a full-screen Now Playing view with artwork, seek, transport, volume, shuffle, repeat, and an Up next preview. Swipe the player strip up or tap the track artwork to open it.
 - Move playback from Now Playing to an individual player or saved group, or use Multiroom to add connected rooms and remove rooms from the current group (removed rooms stop playing).
+- Create per-server Journeys through individual players and saved groups, start only from an exact route destination, jump to a future stop, and toggle journey mode without losing progress. Now Playing offers named stop controls; Media3 exposes separate named journey actions where the system surface supports them.
 - Remove rooms from the Players screen to separate them from group control without stopping playback or changing their queues.
 - Open the current artist's albums or album's tracks from the player; unmatched or ambiguous metadata opens global Library search.
 - Play, pause, stop, skip tracks, and seek when supported by the player.
@@ -50,7 +51,7 @@ No LMS version compatibility matrix has been published yet. A reachable LMS serv
 1. From Connections, choose **Add server** and enter a hostname or IP address without a scheme or path. The default port is `9000`; change it if your LMS server uses another port.
 2. Choose HTTP or HTTPS, enter LMS credentials if authentication is enabled, and connect. On API 37, grant local-network access when Android prompts for it. Successful connections are saved as profiles.
 3. On the Players screen, select a connected room or saved group, or build a temporary group by dragging rooms into the current selection. Choose **Control** to open the library. Select a track or use an album's **Play** action to replace the current playlist and start playback. Long-press **Play** to add the item to the queue end or play it next.
-4. Use the player strip for transport and seek controls. Swipe it upward or tap its track artwork to open full-screen Now Playing, including volume, shuffle, repeat, and the upcoming queue; drag down from the centered handle beneath the toolbar to return to the player strip. Use the destination control to move playback to a player or saved group, or add connected rooms to the current group. Use **+ Add** to pick more library items, **Full queue** to reorder or remove upcoming tracks, and the artist or album details to browse the library. Change players without losing the current library location; use **Settings → Connections** to switch servers and **Settings → Display** to change appearance.
+4. Use the player strip for transport and seek controls. Swipe it upward or tap its track artwork to open full-screen Now Playing, including volume, shuffle, repeat, the upcoming queue, and the minimized Journey card. Expand the Journey card to activate a matching route, toggle journey mode, or move to a later stop. Use the destination control to move playback to a player or saved group, or add connected rooms to the current group. Use **+ Add** to pick more library items, **Full queue** to reorder or remove upcoming tracks, and the artist or album details to browse the library. Edit route presets under **Settings → Journeys**. Change players without losing the current library location; use **Settings → Connections** to switch servers and **Settings → Display** to change appearance.
 5. Select a saved server profile to reconnect immediately. On later launches, Lyriamp restores the last session automatically when its server and player are available. The saved-session snapshot contains no credentials.
 
 The app does not scan for servers. IPv4, hostnames, and IPv6 addresses can be entered manually.
@@ -115,10 +116,11 @@ To make the job a required PR gate, add `Android CI / Build and test` as a requi
 ## Project Layout
 
 - `app/src/main/java/.../data/lms/` - LMS JSON-RPC, player models, and command mapping.
-- `app/src/main/java/.../data/persistence/` - saved server profiles and encrypted credentials.
+- `app/src/main/java/.../data/persistence/` - saved server profiles, encrypted credentials, and endpoint-scoped player-group and journey data.
 - `app/src/main/java/.../feature/connection/` - connection and player-control UI/ViewModel.
 - `app/src/main/java/.../feature/library/` - LMS library navigation, paged search/browsing, and connected player controls.
 - `app/src/main/java/.../feature/player/` - full-screen Now Playing and queue management.
+- `app/src/main/java/.../feature/journey/` - journey preset editing and Now Playing journey controls.
 - `app/src/main/java/.../media/` - Media3 remote player and playback service.
 - `app/src/test/` - local JVM tests.
 - `app/src/androidTest/` - Android instrumented tests.

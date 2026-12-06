@@ -11,6 +11,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.net.URI
 import java.util.Base64
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -584,14 +586,13 @@ class LmsJsonRpcClient(
         connection: LmsServerConnection,
         playerId: String
     ): LmsPlayerMixerState {
-        val volume = request(connection, playerId, mixerQueryCommand("volume"))
-            .firstInt("_volume", "volume")
-            ?.takeIf { it in 0..100 }
+        val volumeResult = request(connection, playerId, mixerQueryCommand("volume"))
+        val volume = volumeResult
+            .firstDouble("_volume", "volume")
+            ?.takeIf { it.isFinite() && abs(it) <= 100.0 }
             ?: throw LmsProtocolException("LMS response did not include a valid player volume.")
-        val isMuted = request(connection, playerId, mixerQueryCommand("muting"))
-            .firstBoolean("_muting", "muting")
-            ?: throw LmsProtocolException("LMS response did not include the player mute state.")
-        return LmsPlayerMixerState(volume, isMuted)
+        val isMuted = volume.toRawBits() < 0L
+        return LmsPlayerMixerState(abs(volume).roundToInt(), isMuted)
     }
 
     override suspend fun getPlayerPlaybackOptions(
@@ -822,6 +823,9 @@ class LmsJsonRpcClient(
 
     private fun JsonObject.firstInt(vararg keys: String): Int? =
         keys.firstNotNullOfOrNull { key -> this[key].asInt() }
+
+    private fun JsonObject.firstDouble(vararg keys: String): Double? =
+        keys.firstNotNullOfOrNull { key -> this[key].asDouble() }
 
     private fun JsonObject.firstTrackNumber(vararg keys: String): Int? =
         keys.firstNotNullOfOrNull { key ->

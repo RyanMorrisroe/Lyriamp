@@ -1,10 +1,8 @@
 package com.ryanmorrisroe.lyriamp.ui.artwork
 
 import android.content.Context
-import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,11 +13,12 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ErrorResult
 import coil.request.ImageRequest
-import coil.request.SuccessResult
 import com.ryanmorrisroe.lyriamp.LyriampApplication
 import com.ryanmorrisroe.lyriamp.data.lms.LmsArtworkSource
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.artworkSource
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import io.ktor.http.HttpHeaders
 
 @Composable
@@ -35,17 +34,6 @@ fun LmsArtworkImage(
     val context = LocalContext.current
     val source = remember(connection, artworkId, artworkUrl) {
         connection?.artworkSource(artworkId, artworkUrl)
-    }
-    LaunchedEffect(source, artworkId, artworkUrl) {
-        if (Log.isLoggable(ARTWORK_LOG_TAG, Log.DEBUG) && source == null) {
-            val reason = when {
-                artworkId == null && artworkUrl == null ->
-                    "No artwork fields (connection=${connection != null})"
-                connection == null -> "No active connection for artwork"
-                else -> "LMS artwork reference could not be resolved"
-            }
-            Log.d(ARTWORK_LOG_TAG, reason)
-        }
     }
     val request = remember(context, source) {
         source?.let { lmsArtworkImageRequest(context, it) }
@@ -89,17 +77,10 @@ internal fun lmsArtworkImageRequest(
 
 private object ArtworkRequestLogger : ImageRequest.Listener {
     override fun onError(request: ImageRequest, result: ErrorResult) {
-        if (Log.isLoggable(ARTWORK_LOG_TAG, Log.WARN)) {
-            Log.w(
-                ARTWORK_LOG_TAG,
-                "Artwork image load failed (${result.throwable.javaClass.simpleName})"
-            )
-        }
-    }
-
-    override fun onSuccess(request: ImageRequest, result: SuccessResult) {
-        if (Log.isLoggable(ARTWORK_LOG_TAG, Log.DEBUG)) Log.d(ARTWORK_LOG_TAG, "Artwork image loaded")
+        AppLog.warning(
+            AppLogTags.ARTWORK,
+            "artwork.load_failed",
+            result.throwable as? Exception
+        )
     }
 }
-
-private const val ARTWORK_LOG_TAG = "LmsArtwork"

@@ -23,6 +23,8 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerCommand
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerRemoteGateway
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerStatus
 import com.ryanmorrisroe.lyriamp.data.lms.artworkSource
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import com.ryanmorrisroe.lyriamp.ui.artwork.lmsArtworkImageRequest
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
@@ -198,6 +200,11 @@ class LmsRemotePlayer(
                 completer.setException(exception)
                 throw exception
             } catch (exception: Exception) {
+                AppLog.error(
+                    AppLogTags.MEDIA,
+                    "media.remote_operation_failed",
+                    exception
+                )
                 completer.setException(exception)
             }
         }

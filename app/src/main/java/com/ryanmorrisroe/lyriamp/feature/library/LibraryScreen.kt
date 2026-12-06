@@ -1,6 +1,5 @@
 package com.ryanmorrisroe.lyriamp.feature.library
 
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -134,6 +133,8 @@ import com.ryanmorrisroe.lyriamp.data.persistence.HomeSpecialAction
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.DisplayPreferencesViewModel
 import com.ryanmorrisroe.lyriamp.ui.artwork.LmsArtworkImage
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.io.IOException
@@ -1270,15 +1271,8 @@ private fun LibraryArtwork(
 }
 
 private fun logArtistArtworkLookupFailure(exception: Exception) {
-    if (Log.isLoggable(LIBRARY_ARTWORK_LOG_TAG, Log.DEBUG)) {
-        Log.d(
-            LIBRARY_ARTWORK_LOG_TAG,
-            "Artist artwork lookup failed (${exception.javaClass.simpleName})"
-        )
-    }
+    AppLog.debug(AppLogTags.ARTWORK, "artist_artwork.lookup_failed", exception)
 }
-
-private const val LIBRARY_ARTWORK_LOG_TAG = "LmsArtwork"
 
 private fun LmsLibraryItem.canPlay(): Boolean = !isContainer && type in setOf(
     LmsLibraryItemType.ARTIST,

@@ -41,6 +41,7 @@ class LastSessionRepositoryTest {
                 serverProfileId = "server-1",
                 playerId = "player-1",
                 selectedPlayerIds = listOf("player-1", "player-2"),
+                selectedGroupId = "group-1",
                 locationStack = listOf(
                     LastSessionLocation("Library"),
                     LastSessionLocation("Artists", LmsLibraryQuery.ARTISTS),

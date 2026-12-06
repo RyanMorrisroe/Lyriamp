@@ -14,16 +14,26 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.ryanmorrisroe.lyriamp.data.lms.LmsConnectionGateway
+import com.ryanmorrisroe.lyriamp.data.lms.ActivePlayerSelectionOrigin
+import com.ryanmorrisroe.lyriamp.data.lms.ActiveJourneyRun
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyDestination
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyEndpointState
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyPreset
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyStop
+import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayer
+import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayerStore
 import com.ryanmorrisroe.lyriamp.data.lms.LmsLibraryItem
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
-import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerCommand
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerDirectory
+import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerCommand
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerMixerState
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerPlaybackOptions
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerQueuePage
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerRemoteGateway
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerStatus
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackMode
+import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackTransferCoordinator
 import com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup
 import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueAddPosition
 import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueItem
@@ -32,10 +42,22 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
+import com.ryanmorrisroe.lyriamp.data.lms.endpointKey
+import com.ryanmorrisroe.lyriamp.data.persistence.JourneyRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionUiState
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
+import com.ryanmorrisroe.lyriamp.feature.journey.JourneyRoutesScreen
 import com.ryanmorrisroe.lyriamp.ui.theme.LyriampTheme
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -514,10 +536,299 @@ class NowPlayingScreenTest {
         assertEquals(listOf(1), remote.jumps.toList())
     }
 
+    @Test
+    fun journeyEntrySitsBelowTransportAndOnlyOffersMatchingRoutes() {
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Kitchen", "Test", true, true),
+            LmsPlayer("player-3", "Bedroom", "Test", true, true)
+        )
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(compose, remote, players)
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val matchingPreset = JourneyPreset(
+            "matching",
+            endpointKey,
+            "Evening route",
+            listOf(
+                JourneyStop("living", JourneyDestination.Player("player-1")),
+                JourneyStop("kitchen", JourneyDestination.Player("player-2"))
+            )
+        )
+        val unrelatedPreset = JourneyPreset(
+            "unrelated",
+            endpointKey,
+            "Bedroom route",
+            listOf(
+                JourneyStop("bedroom", JourneyDestination.Player("player-3")),
+                JourneyStop("kitchen-2", JourneyDestination.Player("player-2"))
+            )
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-1",
+                "Living Room",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(matchingPreset, unrelatedPreset)
+        )
+        try {
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.currentDestination != null
+            }
+            fixture.coordinator.savePreset(
+                "New unrelated route",
+                listOf(
+                    JourneyStop("office", JourneyDestination.Player("player-3")),
+                    JourneyStop("patio", JourneyDestination.Player("player-2"))
+                )
+            )
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.statusMessage == "Journey saved."
+            }
+
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    NowPlayingScreen(
+                        player = null,
+                        connectionViewModel = viewModel,
+                        onBack = {},
+                        onOpenPlayers = {},
+                        onAddToQueue = {},
+                        onOpenQueue = {},
+                        onOpenArtist = {},
+                        onOpenAlbum = {},
+                        journeyCoordinator = fixture.coordinator
+                    )
+                }
+            }
+
+            val artworkTop =
+                compose.onNodeWithTag("now-playing-artwork").fetchSemanticsNode().boundsInRoot.top
+            val transportTop =
+                compose.onNodeWithContentDescription("Previous")
+                    .fetchSemanticsNode().boundsInRoot.top
+            val journeyTop =
+                compose.onNodeWithTag("journey-now-playing-card")
+                    .fetchSemanticsNode().boundsInRoot.top
+            assertTrue(artworkTop < transportTop)
+            assertTrue(transportTop < journeyTop)
+
+            compose.onNodeWithTag("journey-now-playing-card").performScrollTo()
+            compose.onNodeWithTag("journey-now-playing-card")
+                .performScrollTo()
+                .performClick()
+            compose.onNodeWithText("Start · Evening route")
+                .performScrollTo()
+                .assertIsDisplayed()
+            compose.onNodeWithText("Start · Bedroom route").assertDoesNotExist()
+            compose.onNodeWithText("Start · New unrelated route").assertDoesNotExist()
+            compose.onNodeWithText("Journey saved.").assertDoesNotExist()
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun journeyEditorIsAScreenAndDragHandleReordersStops() {
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Kitchen", "Test", true, true),
+            LmsPlayer("player-3", "Bedroom", "Test", true, true)
+        )
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(compose, remote, players)
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val preset = JourneyPreset(
+            "evening",
+            endpointKey,
+            "Evening route",
+            listOf(
+                JourneyStop("kitchen-stop", JourneyDestination.Player("player-2")),
+                JourneyStop("bedroom-stop", JourneyDestination.Player("player-3"))
+            )
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-1",
+                "Living Room",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(preset)
+        )
+        try {
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    JourneyRoutesScreen(
+                        connectionViewModel = viewModel,
+                        journeyCoordinator = fixture.coordinator,
+                        onBack = {}
+                    )
+                }
+            }
+            compose.onNodeWithTag("journey-routes-list").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+            compose.onNodeWithText("Route preview").assertDoesNotExist()
+            compose.onNodeWithText("Edit").performClick()
+            compose.onNodeWithTag("journey-editor-screen").assertIsDisplayed()
+            compose.onNodeWithText("Edit journey").assertIsDisplayed()
+            compose.onNodeWithText("Route preview").assertDoesNotExist()
+
+            val firstRow = compose.onNodeWithTag("journey-stop-kitchen-stop")
+            val secondRow = compose.onNodeWithTag("journey-stop-bedroom-stop")
+            val sourceHandle = compose.onNodeWithContentDescription("Drag Kitchen to reorder")
+            sourceHandle.performScrollTo()
+            val sourceBounds = sourceHandle.fetchSemanticsNode().boundsInRoot
+            val targetBounds = secondRow.fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                firstRow.fetchSemanticsNode().boundsInRoot.top <
+                    targetBounds.top
+            )
+            sourceHandle.performTouchInput {
+                down(center)
+                moveBy(
+                    Offset(0f, targetBounds.center.y - sourceBounds.center.y + targetBounds.height / 2),
+                    delayMillis = 300
+                )
+                up()
+            }
+            compose.waitUntil(5_000) {
+                firstRow.fetchSemanticsNode().boundsInRoot.top >
+                    secondRow.fetchSemanticsNode().boundsInRoot.top
+            }
+
+            compose.onNodeWithTag("journey-editor-save").assertIsDisplayed()
+            compose.onNodeWithTag("journey-editor-save").performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.presets.singleOrNull()
+                    ?.stops
+                    ?.map(JourneyStop::id) == listOf("bedroom-stop", "kitchen-stop")
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("journey-routes-list").assertIsDisplayed()
+            compose.onNodeWithTag("journey-editor-screen").assertDoesNotExist()
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun collapsedJourneyShowsNamedPreviousAndNextAndOpensFromTheWholePill() {
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Bedroom", "Test", true, true),
+            LmsPlayer("player-3", "Kitchen", "Test", true, true)
+        )
+        val stops = listOf(
+            JourneyStop("living-room", JourneyDestination.Player("player-1")),
+            JourneyStop("bedroom", JourneyDestination.Player("player-2")),
+            JourneyStop("kitchen", JourneyDestination.Player("player-3"))
+        )
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val preset = JourneyPreset("active", endpointKey, "Morning route", stops)
+        val run = ActiveJourneyRun(
+            endpointKey = endpointKey,
+            presetId = preset.id,
+            presetName = preset.name,
+            stops = stops,
+            currentStopIndex = 1,
+            isEnabled = true
+        )
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(
+            compose,
+            remote,
+            players,
+            selectedPlayerId = "player-2"
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-2",
+                "Bedroom",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(preset),
+            activeRun = run
+        )
+        try {
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.activeRun?.presetId == preset.id
+            }
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    NowPlayingScreen(
+                        player = null,
+                        connectionViewModel = viewModel,
+                        onBack = {},
+                        onOpenPlayers = {},
+                        onAddToQueue = {},
+                        onOpenQueue = {},
+                        onOpenArtist = {},
+                        onOpenAlbum = {},
+                        journeyCoordinator = fixture.coordinator
+                    )
+                }
+            }
+
+            compose.onNodeWithTag("journey-now-playing-card").performScrollTo()
+            val subtitleBounds = compose.onNodeWithText(
+                "Morning route · Bedroom → Kitchen",
+                useUnmergedTree = true
+            ).fetchSemanticsNode().boundsInRoot
+            val controlsBounds = compose.onNodeWithTag(
+                "journey-compact-controls",
+                useUnmergedTree = true
+            )
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(controlsBounds.top >= subtitleBounds.bottom)
+            compose.onNodeWithTag("journey-expand").assertIsDisplayed()
+            compose.onNodeWithText("Journey mode").assertDoesNotExist()
+
+            compose.onNodeWithTag("journey-now-playing-card").performClick()
+            compose.onNodeWithText("Journey mode").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("journey-collapse").assertIsDisplayed()
+            compose.onNodeWithText("Hide").assertDoesNotExist()
+            compose.onNodeWithText("Move playback to Kitchen").assertDoesNotExist()
+            compose.onNodeWithText("Go").assertDoesNotExist()
+
+            compose.onNodeWithText("1. Living Room").performScrollTo().performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.activeRun?.currentStopIndex == 0 &&
+                    !fixture.coordinator.state.value.isBusy
+            }
+            compose.onNodeWithText("3. Kitchen").performScrollTo().performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.activeRun?.currentStopIndex == 2 &&
+                    !fixture.coordinator.state.value.isBusy
+            }
+
+            compose.onNodeWithTag("journey-cancel").performScrollTo().performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.activeRun == null &&
+                    !fixture.coordinator.state.value.isBusy
+            }
+            compose.onNodeWithText("Start · Morning route").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("journey-collapse").performClick()
+            compose.onNodeWithTag("journey-expand").assertIsDisplayed()
+        } finally {
+            fixture.close()
+        }
+    }
+
     private fun connectedViewModel(
         compose: ComposeContentTestRule,
         remote: FakePlayerRemoteGateway,
-        players: List<LmsPlayer> = listOf(LmsPlayer("player-1", "Living Room", "Test", true, true))
+        players: List<LmsPlayer> = listOf(LmsPlayer("player-1", "Living Room", "Test", true, true)),
+        selectedPlayerId: String = players.first().id
     ): ConnectionViewModel {
         val viewModel = ConnectionViewModel(
             LmsConnectionGateway { LmsServerInfo("test", players.size) },
@@ -527,9 +838,93 @@ class NowPlayingScreenTest {
         viewModel.onHostChanged("lms.local")
         viewModel.testConnection()
         compose.waitUntil(5_000) { viewModel.uiState.value.activeConnection != null }
-        viewModel.selectPlayer("player-1")
+        viewModel.selectPlayer(selectedPlayerId)
         compose.waitUntil(5_000) { !viewModel.uiState.value.isLoadingPlayerQueue }
         return viewModel
+    }
+
+    private fun journeyFixture(
+        activePlayer: LmsActivePlayer,
+        players: List<LmsPlayer>,
+        presets: List<JourneyPreset>,
+        activeRun: ActiveJourneyRun? = null
+    ): JourneyTestFixture {
+        val repository = MemoryJourneyRepository(JourneyEndpointState(presets, activeRun))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val activePlayerStore = LmsActivePlayerStore().apply { select(activePlayer) }
+        val coordinator = JourneyCoordinator(
+            journeyRepository = repository,
+            playerGroupRepository = EmptyPlayerGroupRepository,
+            playerDirectory = LmsPlayerDirectory { players },
+            playbackTransferCoordinator = LmsPlaybackTransferCoordinator(FakePlayerRemoteGateway()),
+            activePlayerStore = activePlayerStore,
+            scope = scope
+        )
+        return JourneyTestFixture(coordinator, repository, scope)
+    }
+
+    private class JourneyTestFixture(
+        val coordinator: JourneyCoordinator,
+        val repository: MemoryJourneyRepository,
+        private val scope: CoroutineScope
+    ) {
+        fun close() = scope.cancel()
+    }
+
+    private class MemoryJourneyRepository(
+        initialState: JourneyEndpointState
+    ) : JourneyRepository {
+        val state = MutableStateFlow(initialState)
+
+        override fun observeEndpoint(endpointKey: String): Flow<JourneyEndpointState> =
+            state.asStateFlow()
+
+        override suspend fun savePreset(
+            endpointKey: String,
+            name: String,
+            stops: List<JourneyStop>,
+            presetId: String?
+        ): JourneyPreset {
+            val id = presetId ?: "journey-${state.value.presets.size + 1}"
+            val preset = JourneyPreset(id, endpointKey, name.trim(), stops.toList())
+            state.value = state.value.copy(
+                presets = (state.value.presets.filterNot { it.id == id } + preset)
+                    .sortedBy(JourneyPreset::name)
+            )
+            return preset
+        }
+
+        override suspend fun removePreset(endpointKey: String, presetId: String): Boolean {
+            val remaining = state.value.presets.filterNot { it.id == presetId }
+            val removed = remaining.size != state.value.presets.size
+            if (removed) state.value = state.value.copy(presets = remaining)
+            return removed
+        }
+
+        override suspend fun saveActiveRun(endpointKey: String, activeRun: ActiveJourneyRun?) {
+            state.value = state.value.copy(activeRun = activeRun)
+        }
+    }
+
+    private object EmptyPlayerGroupRepository : PlayerGroupRepository {
+        override fun observeGroups(endpointKey: String): Flow<List<SavedLmsPlayerGroup>> =
+            flowOf(emptyList())
+
+        override suspend fun saveGroup(
+            endpointKey: String,
+            name: String,
+            playerIds: List<String>
+        ): SavedLmsPlayerGroup = throw UnsupportedOperationException()
+
+        override suspend fun updateGroup(
+            endpointKey: String,
+            groupId: String,
+            name: String,
+            playerIds: List<String>
+        ): Boolean = throw UnsupportedOperationException()
+
+        override suspend fun removeGroup(endpointKey: String, groupId: String): Boolean =
+            throw UnsupportedOperationException()
     }
 
     private class FakePlayerRemoteGateway : LmsPlayerRemoteGateway {

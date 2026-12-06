@@ -30,7 +30,9 @@ fun SettingsScreen(
     viewModel: DisplayPreferencesViewModel,
     onBack: () -> Unit,
     onConnections: () -> Unit,
-    onCustomizeHome: () -> Unit = {}
+    onCustomizeHome: () -> Unit = {},
+    onJourneys: () -> Unit = {},
+    onLogging: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(
@@ -73,6 +75,13 @@ fun SettingsScreen(
                     }
                 )
             }
+            ListItem(
+                modifier = Modifier.clickable(onClick = onLogging),
+                headlineContent = { Text("Logging") },
+                supportingContent = {
+                    Text("Choose diagnostic detail and local log retention")
+                }
+            )
             state.error?.let {
                 Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = viewModel::retry) { Text("Retry reading settings") }
@@ -81,6 +90,11 @@ fun SettingsScreen(
                 modifier = Modifier.clickable(onClick = onCustomizeHome),
                 headlineContent = { Text("Customize Home") },
                 supportingContent = { Text("Pins, dynamic sections, and layout") }
+            )
+            ListItem(
+                modifier = Modifier.clickable(onClick = onJourneys),
+                headlineContent = { Text("Journeys") },
+                supportingContent = { Text("Create and edit room routes") }
             )
             ListItem(
                 modifier = Modifier.clickable(onClick = onConnections),

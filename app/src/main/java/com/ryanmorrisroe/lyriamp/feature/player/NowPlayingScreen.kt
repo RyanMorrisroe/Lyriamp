@@ -75,7 +75,9 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueItem
 import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
+import com.ryanmorrisroe.lyriamp.feature.journey.JourneyNowPlayingCard
 import com.ryanmorrisroe.lyriamp.ui.artwork.LmsArtworkImage
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
 import kotlinx.coroutines.delay
@@ -90,7 +92,9 @@ fun NowPlayingScreen(
     onAddToQueue: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    onOpenAlbum: (String) -> Unit
+    onOpenAlbum: (String) -> Unit,
+    journeyCoordinator: JourneyCoordinator? = null,
+    onOpenJourneys: () -> Unit = {}
 ) {
     val connectionState by connectionViewModel.uiState.collectAsStateWithLifecycle()
     val status = connectionState.playerStatus
@@ -361,6 +365,14 @@ fun NowPlayingScreen(
                         Modifier.size(28.dp)
                     )
                 }
+            }
+            journeyCoordinator?.let {
+                JourneyNowPlayingCard(
+                    journeyCoordinator = it,
+                    players = connectionState.players,
+                    playerGroups = connectionState.playerGroups,
+                    onOpenRoutes = onOpenJourneys
+                )
             }
             connectionState.playerPlaybackOptions?.let { options ->
                 Row(

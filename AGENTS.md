@@ -17,6 +17,7 @@ Audio is rendered by LMS players; Lyriamp sends remote commands and does not pla
 - `app/src/main/java/.../feature/player/` contains the artwork-first Now Playing screen, playback destination sheet, and queue preview/full-queue management.
 - `app/src/main/java/.../AppNavigation.kt` coordinates full-screen destinations and last-session restoration through `LastSessionRepository`.
 - `app/src/main/java/.../media/` adapts the selected LMS player to a Media3 `MediaSession`.
+- `app/src/main/java/.../logging/` provides the app-owned Logcat and private-file logging facade.
 - Keep network and persistence behavior behind the existing gateway/repository interfaces. Prefer focused Kotlin/JVM tests for deterministic behavior; use Ktor `MockEngine` for HTTP protocol tests.
 - Keep dependency versions in `gradle/libs.versions.toml`. Avoid adding a dependency or DI framework when the existing interfaces and application container are sufficient.
 
@@ -26,6 +27,15 @@ Audio is rendered by LMS players; Lyriamp sends remote commands and does not pla
 - HTTP is unencrypted, including Basic authentication. Preserve the UI warning and prefer HTTPS when the LMS server supports it.
 - Saved credentials are encrypted with Android Keystore AES-GCM. Saved-server DataStore files are excluded from Android backup and device transfer; preserve both properties.
 - Preserve the API 37 local-network permission flow and do not broaden permissions without need.
+
+## Logging policy
+
+- Route Lyriamp-owned runtime events through `AppLog`; do not add direct `android.util.Log`, `println`, or stack-trace output elsewhere in app code.
+- The persisted default is Production: sanitized warnings/errors go to Logcat and app-private files. Developer mode adds low-volume sanitized diagnostics; stack frames are debug-build-only. Off suppresses new Lyriamp events and deletes Lyriamp-owned log files. Android controls historical Logcat retention.
+- App log files stay in `noBackupFilesDir`, are limited by the selected 1–365 day retention (90-day default) and a 20 MB ceiling, and are not uploaded.
+- Never log credentials, authorization headers, raw LMS requests/responses, host/player identifiers, library/search content, artwork URLs, or exception messages/causes. Log stable operation events, exception types, and safe protocol status codes only.
+- Log a failure once at the boundary that reports or handles it. Rethrow coroutine cancellation, avoid routine success/high-frequency polling logs, and keep user-facing errors separate from diagnostic events.
+- Android/OS, Gradle, and third-party SDK logs are outside Lyriamp's controls; do not imply that Off or retention settings affect them.
 
 ## Build and Tests
 

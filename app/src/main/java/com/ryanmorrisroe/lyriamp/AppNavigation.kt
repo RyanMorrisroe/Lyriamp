@@ -38,6 +38,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ryanmorrisroe.lyriamp.data.lms.LmsLibraryItemType
+import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionLocation
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionSnapshot
@@ -53,9 +54,14 @@ import com.ryanmorrisroe.lyriamp.feature.library.HomeViewModel
 import com.ryanmorrisroe.lyriamp.feature.library.libraryLocationKey
 import com.ryanmorrisroe.lyriamp.feature.player.NowPlayingScreen
 import com.ryanmorrisroe.lyriamp.feature.player.PlayerQueueScreen
+import com.ryanmorrisroe.lyriamp.feature.journey.JourneyRoutesScreen
 import com.ryanmorrisroe.lyriamp.feature.settings.DisplayPreferencesViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.HomeCustomizationScreen
+import com.ryanmorrisroe.lyriamp.feature.settings.LoggingSettingsScreen
+import com.ryanmorrisroe.lyriamp.feature.settings.LoggingSettingsViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.SettingsScreen
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -65,9 +71,11 @@ fun LyriampAppNavigation(
     connectionViewModel: ConnectionViewModel,
     libraryViewModel: LibraryViewModel,
     displayPreferencesViewModel: DisplayPreferencesViewModel,
+    loggingSettingsViewModel: LoggingSettingsViewModel,
     homeViewModel: HomeViewModel,
     mediaPlayer: Player?,
-    lastSessionRepository: LastSessionRepository
+    lastSessionRepository: LastSessionRepository,
+    journeyCoordinator: JourneyCoordinator
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -85,6 +93,11 @@ fun LyriampAppNavigation(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
+                AppLog.warning(
+                    AppLogTags.PREFERENCES,
+                    "last_session.save_failed",
+                    exception
+                )
                 failedSnapshot = snapshot
                 sessionSaveError = "Could not save your library position: ${exception.message}"
             }
@@ -131,7 +144,18 @@ fun LyriampAppNavigation(
     ) {
         composable(RESTORING_ROUTE) {
             LaunchedEffect(Unit) {
-                val snapshot = runCatching { lastSessionRepository.load() }.getOrNull()
+                val snapshot = try {
+                    lastSessionRepository.load()
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    AppLog.warning(
+                        AppLogTags.PREFERENCES,
+                        "last_session.load_failed",
+                        exception
+                    )
+                    null
+                }
                 if (snapshot == null) {
                     openConnections()
                 } else {
@@ -158,6 +182,7 @@ fun LyriampAppNavigation(
                             connectionViewModel.restorePlayerSelection(
                                 playerId = player.id,
                                 playerIds = snapshot.selectedPlayerIds,
+                                selectedGroupId = snapshot.selectedGroupId,
                                 onApplied = {
                                     restoreLibrary(snapshot)
                                     pendingRestore = null
@@ -307,6 +332,7 @@ fun LyriampAppNavigation(
                             serverProfileId = profileId,
                             playerId = player.playerId,
                             selectedPlayerIds = player.selectedPlayerIds,
+                            selectedGroupId = player.selectedGroupId,
                             locationStack = locations.map { location ->
                                 LastSessionLocation(location.title, location.query, location.filter)
                             },
@@ -332,7 +358,22 @@ fun LyriampAppNavigation(
                 viewModel = displayPreferencesViewModel,
                 onBack = { navController.popBackStack() },
                 onConnections = { navController.navigate(CONNECTIONS_ROUTE) },
-                onCustomizeHome = { navController.navigate(HOME_CUSTOMIZATION_ROUTE) }
+                onLogging = { navController.navigate(LOGGING_SETTINGS_ROUTE) },
+                onCustomizeHome = { navController.navigate(HOME_CUSTOMIZATION_ROUTE) },
+                onJourneys = { navController.navigate(JOURNEY_SETTINGS_ROUTE) }
+            )
+        }
+        composable(LOGGING_SETTINGS_ROUTE) {
+            LoggingSettingsScreen(
+                viewModel = loggingSettingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(JOURNEY_SETTINGS_ROUTE) {
+            JourneyRoutesScreen(
+                connectionViewModel = connectionViewModel,
+                journeyCoordinator = journeyCoordinator,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(HOME_CUSTOMIZATION_ROUTE) {
@@ -361,6 +402,7 @@ fun LyriampAppNavigation(
             NowPlayingScreen(
                 player = mediaPlayer,
                 connectionViewModel = connectionViewModel,
+                journeyCoordinator = journeyCoordinator,
                 onBack = { navController.popBackStack() },
                 onOpenPlayers = {
                     navController.navigate("$PLAYER_SELECTION_ROUTE?origin=now-playing")
@@ -380,7 +422,8 @@ fun LyriampAppNavigation(
                         openLibraryAsRoot()
                     }
                     libraryViewModel.openMetadataItem(LmsLibraryItemType.ALBUM, title)
-                }
+                },
+                onOpenJourneys = { navController.navigate(JOURNEY_SETTINGS_ROUTE) }
             )
         }
         composable(PLAYER_QUEUE_ROUTE) {
@@ -408,7 +451,9 @@ private const val QUEUE_PICKER_ROUTE = "library?queuePicker=true"
 private const val NOW_PLAYING_ROUTE = "now-playing"
 private const val PLAYER_QUEUE_ROUTE = "player-queue"
 private const val SETTINGS_ROUTE = "settings"
+private const val LOGGING_SETTINGS_ROUTE = "settings/logging"
 private const val HOME_CUSTOMIZATION_ROUTE = "settings/home"
+private const val JOURNEY_SETTINGS_ROUTE = "settings/journeys"
 private const val PROFILE_ID_ARGUMENT = "profileId"
 private const val EDIT_MODE_ARGUMENT = "edit"
 private const val ORIGIN_ARGUMENT = "origin"
