@@ -162,6 +162,8 @@ class NowPlayingScreenTest {
         compose.onNodeWithText("Shuffle · Songs").assertExists()
         compose.onNodeWithText("Repeat · Playlist").assertExists()
 
+        compose.onNodeWithTag("queue-track-1").performClick()
+        compose.waitUntil(5_000) { remote.jumps.isNotEmpty() }
         compose.onNodeWithText("Queue Artist").performClick()
         compose.onNodeWithText("Queue Album").performClick()
         compose.onNodeWithContentDescription("Remove Next Track from queue")
@@ -171,6 +173,7 @@ class NowPlayingScreenTest {
             assertEquals(true, selectedPlayer)
             assertEquals("Queue Artist", openedArtist)
             assertEquals("Queue Album", openedAlbum)
+            assertEquals(listOf(1), remote.jumps.toList())
         }
     }
 
@@ -190,6 +193,11 @@ class NowPlayingScreenTest {
         }
 
         compose.onNodeWithContentDescription("Back").assertExists()
+        compose.onNodeWithTag("queue-now-playing").assertExists()
+        compose.onNodeWithTag("queue-now-playing-artwork").assertExists()
+        compose.onNodeWithText("Now playing").assertExists()
+        compose.onNodeWithText("Current Track").assertExists()
+        compose.onNodeWithText("Queue Artist").assertExists()
         compose.onNodeWithContentDescription("Remove Next Track from queue").assertExists()
         compose.onNodeWithText("Up").assertDoesNotExist()
         compose.onNodeWithText("Down").assertDoesNotExist()
@@ -208,6 +216,26 @@ class NowPlayingScreenTest {
 
         compose.waitUntil(5_000) { remote.moves.isNotEmpty() }
         assertEquals(listOf(1 to 2), remote.moves.toList())
+    }
+
+    @Test
+    fun clickingQueueTrackJumpsToItsAbsoluteIndex() {
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(compose, remote)
+
+        compose.setContent {
+            LyriampTheme(dynamicColor = false) {
+                PlayerQueueScreen(
+                    connectionViewModel = viewModel,
+                    onBack = {},
+                    onAddToQueue = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("queue-track-1").performClick()
+        compose.waitUntil(5_000) { remote.jumps.isNotEmpty() }
+        assertEquals(listOf(1), remote.jumps.toList())
     }
 
     private fun connectedViewModel(
@@ -236,20 +264,22 @@ class NowPlayingScreenTest {
             LmsQueueItem(2, "last", "Last Track", "Last Artist", "Last Album", 140.0, null, null)
         )
         val moves = CopyOnWriteArrayList<Pair<Int, Int>>()
+        val jumps = CopyOnWriteArrayList<Int>()
+        private var currentIndex = 0
 
         override suspend fun getPlayerStatus(
             connection: LmsServerConnection,
             playerId: String
         ) = LmsPlayerStatus(
             mode = LmsPlaybackMode.PLAYING,
-            title = "Current Track",
+            title = queue.getOrNull(currentIndex)?.title ?: "Current Track",
             artist = null,
             album = null,
             positionSeconds = 12.0,
             durationSeconds = 120.0,
             canSeek = true,
-            playlistIndex = 0,
-            trackId = "current"
+            playlistIndex = currentIndex,
+            trackId = queue.getOrNull(currentIndex)?.trackId
         )
 
         override suspend fun getSyncGroupMembers(
@@ -276,7 +306,7 @@ class NowPlayingScreenTest {
                 indexedQueue.drop(offset).take(limit),
                 offset,
                 indexedQueue.size,
-                0
+                currentIndex
             )
         }
 
@@ -319,6 +349,11 @@ class NowPlayingScreenTest {
             connection: LmsServerConnection,
             playerId: String,
             command: LmsPlayerCommand
-        ) = Unit
+        ) {
+            if (command is LmsPlayerCommand.JumpTo) {
+                jumps += command.playlistIndex
+                currentIndex = command.playlistIndex
+            }
+        }
     }
 }

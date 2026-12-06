@@ -3,6 +3,7 @@ package com.ryanmorrisroe.lyriamp.data.persistence
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferencesSerializer
+import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
@@ -44,21 +45,48 @@ class DataStoreSavedServerRepositoryTest {
                 password = "private-password"
             )
 
-            val saved = repository.save(connection)
+            val saved = repository.save(connection, "Living Room Server")
             val storedValues = dataStore.data.first().asMap().values.joinToString()
             assertFalse(storedValues.contains("listener"))
             assertFalse(storedValues.contains("private-password"))
             assertTrue(saved.hasCredentials)
+            assertEquals("Living Room Server", saved.name)
+            assertEquals("Living Room Server", saved.displayName)
             assertEquals(connection, repository.getConnection(saved.id))
             assertEquals(listOf(saved), repository.observeServers().first())
 
-            val updated = repository.save(connection.copy(password = "new-password"))
+            val updated = repository.save(connection.copy(password = "new-password"), " ")
             assertEquals(saved.id, updated.id)
+            assertNull(updated.name)
+            assertEquals("lms.local", updated.displayName)
             assertEquals(
                 connection.copy(password = "new-password"),
                 repository.getConnection(updated.id)
             )
             assertEquals(1, repository.observeServers().first().size)
+
+            val editedConnection = LmsServerConnection(
+                host = "basement.local",
+                port = 9100,
+                useHttps = true,
+                username = "new-listener",
+                password = "edited-password"
+            )
+            val edited = repository.update(updated.id, editedConnection, "Basement Server")
+            assertEquals(updated.id, edited?.id)
+            assertEquals("Basement Server", edited?.name)
+            assertEquals("basement.local", edited?.host)
+            assertEquals(editedConnection, repository.getConnection(updated.id))
+
+            val unnamed = repository.update(
+                updated.id,
+                LmsServerConnection("garage.local", 9200, false),
+                " "
+            )
+            assertEquals("garage.local", unnamed?.host)
+            assertNull(unnamed?.name)
+            assertFalse(unnamed?.hasCredentials ?: true)
+            assertNull(repository.update("missing-id", editedConnection, "Missing")?.name)
 
             repository.remove(updated.id)
             assertNull(repository.getConnection(updated.id))

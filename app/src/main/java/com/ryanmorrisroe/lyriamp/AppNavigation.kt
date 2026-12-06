@@ -186,6 +186,11 @@ fun LyriampAppNavigation(
                         "$SERVER_SETUP_ROUTE?profileId=${Uri.encode(profileId)}"
                     )
                 },
+                onEditSavedServer = { profileId ->
+                    navController.navigate(
+                        "$SERVER_SETUP_ROUTE?profileId=${Uri.encode(profileId)}&edit=true"
+                    )
+                },
                 onRemoveSavedServer = { profileId ->
                     scope.launch {
                         if (lastSessionRepository.load()?.serverProfileId == profileId) {
@@ -203,18 +208,23 @@ fun LyriampAppNavigation(
             )
         }
         composable(
-            route = "$SERVER_SETUP_ROUTE?$PROFILE_ID_ARGUMENT={$PROFILE_ID_ARGUMENT}",
+            route = "$SERVER_SETUP_ROUTE?$PROFILE_ID_ARGUMENT={$PROFILE_ID_ARGUMENT}&$EDIT_MODE_ARGUMENT={$EDIT_MODE_ARGUMENT}",
             arguments = listOf(
                 navArgument(PROFILE_ID_ARGUMENT) {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
+                },
+                navArgument(EDIT_MODE_ARGUMENT) {
+                    type = NavType.BoolType
+                    defaultValue = false
                 }
             )
         ) { entry ->
             ServerSetupScreen(
                 viewModel = connectionViewModel,
                 savedProfileId = entry.arguments?.getString(PROFILE_ID_ARGUMENT),
+                editMode = entry.arguments?.getBoolean(EDIT_MODE_ARGUMENT) ?: false,
                 onBack = {
                     if (!navController.popBackStack()) openConnections()
                 },
@@ -400,6 +410,7 @@ private const val PLAYER_QUEUE_ROUTE = "player-queue"
 private const val SETTINGS_ROUTE = "settings"
 private const val HOME_CUSTOMIZATION_ROUTE = "settings/home"
 private const val PROFILE_ID_ARGUMENT = "profileId"
+private const val EDIT_MODE_ARGUMENT = "edit"
 private const val ORIGIN_ARGUMENT = "origin"
 
 @Composable

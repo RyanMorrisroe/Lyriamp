@@ -14,6 +14,7 @@ Lyriamp is a native Android remote controller for [Lyrion Music Server (LMS)](ht
 - Choose artwork-grid, compact, or comfortable layouts for artists, albums, and genres; songs and search offer compact and comfortable lists. Layout choices are remembered separately by type.
 - Sort artists, albums, and songs with LMS-supported options and ascending or descending order. Sort choices are remembered separately by item type.
 - Search artists, albums, and tracks across the library, and view LMS artwork when available.
+- Pin tracks, albums, artists, or LMS-native random mixes on the Home screen. Random mixes are built and continued by LMS from the full server library.
 - Choose light, dark, or system appearance under Settings; colors follow the device's Android palette.
 - Play a track or album now on the selected LMS player group; playback remains on the LMS players.
 - Long-press a library item's Play action to add it to the queue end or play it next without replacing the current playlist.

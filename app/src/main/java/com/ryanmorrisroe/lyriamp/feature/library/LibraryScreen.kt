@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -57,7 +58,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -401,7 +402,7 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(contentPadding)
         ) {
-            ScrollableTabRow(
+            SecondaryScrollableTabRow(
                 selectedTabIndex = visibleTabs.indexOf(state.selectedTab).coerceAtLeast(0),
                 modifier = Modifier.fillMaxWidth().testTag("library-tabs"),
                 edgePadding = 16.dp,
@@ -411,7 +412,13 @@ fun LibraryScreen(
                     Tab(
                         selected = state.selectedTab == tab,
                         onClick = { switchTab(tab) },
-                        text = { Text(tab.title, maxLines = 1) }
+                        text = {
+                            Text(
+                                tab.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
                 }
             }
@@ -472,7 +479,11 @@ fun LibraryScreen(
                 ) {
                     state.locationStack.forEachIndexed { index, location ->
                         TextButton(onClick = { viewModel.navigateToBreadcrumb(index) }) {
-                            Text(location.title, maxLines = 1)
+                            Text(
+                                location.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         if (index < state.locationStack.lastIndex) {
                             Text("/", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -952,10 +963,21 @@ private fun LibraryItemRow(
                     }
                 }
             } else null,
-            headlineContent = { Text(item.title, maxLines = 1) },
+            headlineContent = {
+                Text(
+                    item.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             supportingContent = if (subtitle.isNotBlank()) {
                 {
-                    Text(subtitle, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        subtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else null,
             trailingContent = {
@@ -1053,12 +1075,18 @@ private fun LibraryItemCard(
                 Text(
                     text = item.title,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall
                 )
             }
             if (subtitle.isNotBlank()) {
-                Text(subtitle, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             if (canPlay) {
                 LibraryPlayButton(
@@ -1814,26 +1842,31 @@ private fun PlayerStrip(
                     Text(
                         activePlayer.playerName,
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         playback.title,
+                        modifier = Modifier.basicMarquee(initialDelayMillis = 1_000),
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
                     )
                     playback.artist?.takeIf(String::isNotBlank)?.let { artist ->
                         Text(
                             artist,
+                            modifier = Modifier.basicMarquee(initialDelayMillis = 1_200),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
                 IconButton(
                     onClick = {
                         if (mediaPlayer == null) onCommand(LmsPlayerCommand.Previous)
-                        else mediaPlayer.seekToPreviousMediaItem()
+                        else mediaPlayer.seekToPrevious()
                     },
                     enabled = controlsEnabled,
                     modifier = Modifier
@@ -1876,7 +1909,7 @@ private fun PlayerStrip(
                 IconButton(
                     onClick = {
                         if (mediaPlayer == null) onCommand(LmsPlayerCommand.Next)
-                        else mediaPlayer.seekToNextMediaItem()
+                        else mediaPlayer.seekToNext()
                     },
                     enabled = controlsEnabled,
                     modifier = Modifier
@@ -2435,6 +2468,7 @@ private fun PinnedPinCard(
                     Text(
                         pin.title,
                         maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }

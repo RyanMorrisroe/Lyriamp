@@ -25,8 +25,12 @@ data class SavedServerProfile(
     val host: String,
     val port: Int,
     val useHttps: Boolean,
-    val hasCredentials: Boolean
-)
+    val hasCredentials: Boolean,
+    val name: String? = null
+) {
+    val displayName: String
+        get() = name?.takeIf(String::isNotBlank) ?: host
+}
 
 interface CredentialCipher {
     fun encrypt(plaintext: ByteArray): ByteArray
@@ -35,7 +39,8 @@ interface CredentialCipher {
 
 interface SavedServerRepository {
     fun observeServers(): Flow<List<SavedServerProfile>>
-    suspend fun save(connection: LmsServerConnection): SavedServerProfile
+    suspend fun save(connection: LmsServerConnection, name: String? = null): SavedServerProfile
+    suspend fun update(id: String, connection: LmsServerConnection, name: String?): SavedServerProfile?
     suspend fun getConnection(id: String): LmsServerConnection?
     suspend fun remove(id: String)
 }
@@ -53,20 +58,22 @@ class DataStoreSavedServerRepository(
                 host = host,
                 port = port,
                 useHttps = preferences[httpsKey(id)] ?: false,
-                hasCredentials = preferences[credentialsKey(id)] != null
+                hasCredentials = preferences[credentialsKey(id)] != null,
+                name = preferences[nameKey(id)]?.takeIf(String::isNotBlank)
             )
         }.sortedWith(
-            compareBy<SavedServerProfile, String>(String.CASE_INSENSITIVE_ORDER) { it.host }
+            compareBy<SavedServerProfile, String>(String.CASE_INSENSITIVE_ORDER) { it.displayName }
                 .thenBy { it.port }
         )
     }
 
-    override suspend fun save(connection: LmsServerConnection): SavedServerProfile {
+    override suspend fun save(connection: LmsServerConnection, name: String?): SavedServerProfile {
         val normalized = connection.copy(
             host = connection.host.trim(),
             username = connection.username?.takeIf(String::isNotBlank),
             password = connection.password?.takeIf(String::isNotBlank)
         )
+        val normalizedName = name?.trim()?.takeIf(String::isNotBlank)
         normalized.jsonRpcUrl()
         val encryptedCredentials = if (normalized.username != null || normalized.password != null) {
             Base64.getEncoder().encodeToString(credentialCipher.encrypt(encodeCredentials(normalized)))
@@ -87,6 +94,11 @@ class DataStoreSavedServerRepository(
             preferences[hostKey(id)] = normalized.host
             preferences[portKey(id)] = normalized.port
             preferences[httpsKey(id)] = normalized.useHttps
+            if (normalizedName == null) {
+                preferences.remove(nameKey(id))
+            } else {
+                preferences[nameKey(id)] = normalizedName
+            }
             if (encryptedCredentials == null) {
                 preferences.remove(credentialsKey(id))
             } else {
@@ -97,11 +109,59 @@ class DataStoreSavedServerRepository(
                 normalized.host,
                 normalized.port,
                 normalized.useHttps,
-                encryptedCredentials != null
+                encryptedCredentials != null,
+                normalizedName
             )
         }
 
         return checkNotNull(savedProfile)
+    }
+
+    override suspend fun update(
+        id: String,
+        connection: LmsServerConnection,
+        name: String?
+    ): SavedServerProfile? {
+        val normalized = connection.copy(
+            host = connection.host.trim(),
+            username = connection.username?.takeIf(String::isNotBlank),
+            password = connection.password?.takeIf(String::isNotBlank)
+        )
+        val normalizedName = name?.trim()?.takeIf(String::isNotBlank)
+        normalized.jsonRpcUrl()
+        val encryptedCredentials = if (normalized.username != null || normalized.password != null) {
+            Base64.getEncoder().encodeToString(credentialCipher.encrypt(encodeCredentials(normalized)))
+        } else {
+            null
+        }
+        var updatedProfile: SavedServerProfile? = null
+
+        dataStore.edit { preferences ->
+            if (preferences[SERVER_IDS].orEmpty().contains(id).not()) return@edit
+            preferences[hostKey(id)] = normalized.host
+            preferences[portKey(id)] = normalized.port
+            preferences[httpsKey(id)] = normalized.useHttps
+            if (normalizedName == null) {
+                preferences.remove(nameKey(id))
+            } else {
+                preferences[nameKey(id)] = normalizedName
+            }
+            if (encryptedCredentials == null) {
+                preferences.remove(credentialsKey(id))
+            } else {
+                preferences[credentialsKey(id)] = encryptedCredentials
+            }
+            updatedProfile = SavedServerProfile(
+                id,
+                normalized.host,
+                normalized.port,
+                normalized.useHttps,
+                encryptedCredentials != null,
+                normalizedName
+            )
+        }
+
+        return updatedProfile
     }
 
     override suspend fun getConnection(id: String): LmsServerConnection? {
@@ -127,6 +187,7 @@ class DataStoreSavedServerRepository(
             preferences.remove(hostKey(id))
             preferences.remove(portKey(id))
             preferences.remove(httpsKey(id))
+            preferences.remove(nameKey(id))
             preferences.remove(credentialsKey(id))
         }
     }
@@ -166,6 +227,7 @@ class DataStoreSavedServerRepository(
         fun hostKey(id: String) = stringPreferencesKey("server_${id}_host")
         fun portKey(id: String) = intPreferencesKey("server_${id}_port")
         fun httpsKey(id: String) = booleanPreferencesKey("server_${id}_https")
+        fun nameKey(id: String) = stringPreferencesKey("server_${id}_name")
         fun credentialsKey(id: String) = stringPreferencesKey("server_${id}_credentials")
     }
 }

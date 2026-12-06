@@ -1039,8 +1039,24 @@ class LmsJsonRpcClientTest {
                     it.jsonPrimitive.content
                 }
             )
+            LmsJsonRpcClient(client).sendCommand(
+                LmsServerConnection("lms.local"),
+                "aa:bb:cc:dd:ee:ff",
+                LmsPlayerCommand.JumpTo(12)
+            )
+            assertEquals(
+                listOf("playlist", "index", "12"),
+                Json.parseToJsonElement(
+                    (checkNotNull(capturedRequest).body as TextContent).text
+                ).jsonObject["params"]?.jsonArray?.get(1)?.jsonArray?.map {
+                    it.jsonPrimitive.content
+                }
+            )
             assertThrows(IllegalArgumentException::class.java) {
                 LmsPlayerCommand.SeekTo(-1)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                LmsPlayerCommand.JumpTo(-1)
             }
             assertThrows(IllegalArgumentException::class.java) {
                 LmsPlayerCommand.SetVolume(101)
@@ -1353,39 +1369,29 @@ class LmsJsonRpcClientTest {
     }
 
     @Test
-    fun buildsAShuffleQueueAndStartsPlaybackWithoutAPartialFallback() = runBlocking {
+    fun startsLmsNativeRandomMixForEveryShuffleScope() = runBlocking {
         val capturedCommands = mutableListOf<List<String>>()
         val client = HttpClient(MockEngine { request ->
-            val command = capturedCommand(request)
-            capturedCommands += command
-            if (command.contains("titles")) {
-                respondJson(
-                    """
-                    {"id":1,"result":{"count":2,"titles_loop":[
-                      {"id":10,"title":"Blue in Green","album_id":20},
-                      {"id":11,"title":"Autumn Leaves","album_id":21}
-                    ]}}
-                    """.trimIndent()
-                )
-            } else {
-                respondJson("""{"id":1,"result":{}}""")
-            }
+            capturedCommands += capturedCommand(request)
+            respondJson("""{"id":1,"result":{}}""")
         })
 
         try {
-            LmsJsonRpcClient(client).shuffleLibrary(
-                connection = LmsServerConnection("lms.local"),
-                playerId = "player-1",
-                scope = LmsShuffleScope.TRACKS
-            )
+            val gateway = LmsJsonRpcClient(client)
+            val connection = LmsServerConnection("lms.local")
 
-            assertTrue(capturedCommands.any { it == listOf("playlist", "clear") })
-            assertTrue(capturedCommands.any { command ->
-                command.take(3) == listOf("playlistcontrol", "cmd:add", "track_id:10") ||
-                    command.take(3) == listOf("playlistcontrol", "cmd:add", "track_id:11")
-            })
-            assertTrue(capturedCommands.any { it == listOf("playlist", "shuffle", "0") })
-            assertTrue(capturedCommands.any { it == listOf("play") })
+            gateway.shuffleLibrary(connection, "player-1", LmsShuffleScope.TRACKS)
+            gateway.shuffleLibrary(connection, "player-1", LmsShuffleScope.ARTISTS)
+            gateway.shuffleLibrary(connection, "player-1", LmsShuffleScope.ALBUMS)
+
+            assertEquals(
+                listOf(
+                    listOf("randomplay", "tracks"),
+                    listOf("randomplay", "contributors"),
+                    listOf("randomplay", "albums")
+                ),
+                capturedCommands
+            )
         } finally {
             client.close()
         }

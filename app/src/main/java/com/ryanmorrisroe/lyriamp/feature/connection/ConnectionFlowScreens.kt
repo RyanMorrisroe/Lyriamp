@@ -86,6 +86,7 @@ fun ConnectionsScreen(
     viewModel: ConnectionViewModel,
     onAddServer: () -> Unit,
     onConnectSavedServer: (String) -> Unit,
+    onEditSavedServer: (String) -> Unit,
     onRemoveSavedServer: (String) -> Unit,
     onBack: (() -> Unit)? = null
 ) {
@@ -127,14 +128,23 @@ fun ConnectionsScreen(
             } else {
                 state.savedServers.forEach { profile ->
                     ListItem(
-                        modifier = Modifier.clickable(
+                        modifier = Modifier.combinedClickable(
                             enabled = state.removingSavedServerId != profile.id &&
-                                !state.isLoadingSavedServer
-                        ) { onConnectSavedServer(profile.id) },
-                        headlineContent = { Text(profile.host) },
+                                !state.isLoadingSavedServer,
+                            onClick = { onConnectSavedServer(profile.id) },
+                            onLongClick = { onEditSavedServer(profile.id) }
+                        ),
+                        headlineContent = {
+                            Text(
+                                profile.displayName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         supportingContent = {
                             Text(
-                                "${if (profile.useHttps) "HTTPS" else "HTTP"} · Port ${profile.port} · " +
+                                (if (profile.name != null) "${profile.host} · " else "") +
+                                    "${if (profile.useHttps) "HTTPS" else "HTTP"} · Port ${profile.port} · " +
                                     if (profile.hasCredentials) "Credentials saved" else "No credentials"
                             )
                         },
@@ -167,6 +177,7 @@ fun ConnectionsScreen(
 fun ServerSetupScreen(
     viewModel: ConnectionViewModel,
     savedProfileId: String?,
+    editMode: Boolean = false,
     onBack: () -> Unit,
     onConnected: () -> Unit
 ) {
@@ -204,8 +215,11 @@ fun ServerSetupScreen(
         else viewModel.onLocalNetworkPermissionDenied()
     }
 
-    LaunchedEffect(savedProfileId) {
-        if (savedProfileId != null) requestConnection()
+    LaunchedEffect(savedProfileId, editMode) {
+        if (savedProfileId != null) {
+            if (editMode) viewModel.loadSavedServer(savedProfileId)
+            else requestConnection()
+        }
     }
     LaunchedEffect(connectionRequested, state.activeConnection, state.isConnecting) {
         if (connectionRequested && !state.isConnecting && state.activeConnection != null) {
@@ -235,7 +249,15 @@ fun ServerSetupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (savedProfileId == null) "Add server" else "Connect to server") },
+                title = {
+                    Text(
+                        when {
+                            savedProfileId == null -> "Add server"
+                            editMode -> "Edit server"
+                            else -> "Connect to server"
+                        }
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -301,6 +323,14 @@ fun ServerSetupScreen(
                 )
             }
             OutlinedTextField(
+                value = state.serverName.orEmpty(),
+                onValueChange = viewModel::onServerNameChanged,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Server name (optional)") },
+                placeholder = { Text("Living room server") },
+                singleLine = true
+            )
+            OutlinedTextField(
                 value = state.username,
                 onValueChange = viewModel::onUsernameChanged,
                 modifier = Modifier.fillMaxWidth(),
@@ -318,19 +348,30 @@ fun ServerSetupScreen(
             )
             state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.savedServerErrorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            state.isConnecting.takeIf { it }?.let { Text("Connecting...") }
-            Button(
-                onClick = {
-                    connectionRequested = true
-                    requestConnection()
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !state.isConnecting && !state.isLoadingSavedServer
-            ) {
-                Text(if (state.isConnecting) "Connecting..." else "Connect")
+            state.savedServerMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            if (editMode && savedProfileId != null) {
+                Button(
+                    onClick = { viewModel.updateServer(savedProfileId) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isSavingServer && state.host.isNotBlank()
+                ) {
+                    Text(if (state.isSavingServer) "Saving..." else "Save changes")
+                }
+            } else {
+                state.isConnecting.takeIf { it }?.let { Text("Connecting...") }
+                Button(
+                    onClick = {
+                        connectionRequested = true
+                        requestConnection()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.isConnecting && !state.isLoadingSavedServer
+                ) {
+                    Text(if (state.isConnecting) "Connecting..." else "Connect")
+                }
             }
-            state.serverInfo?.let { info ->
-                Text("Connected to LMS ${info.version}", style = MaterialTheme.typography.bodyMedium)
+            state.serverInfo?.let {
+                Text("Connected to ${state.serverDisplayName}", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -417,8 +458,11 @@ fun PlayerSelectionScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                state.serverInfo?.let { info ->
-                    Text("LMS ${info.version}", style = MaterialTheme.typography.labelLarge)
+                state.serverInfo?.let {
+                    Text(
+                        "Connected to ${state.serverDisplayName}",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
                 Text(
                     "Changes stay in this draft until you use these rooms. Offline players cannot be added.",
@@ -589,7 +633,7 @@ fun PlayerSelectionScreen(
                     .testTag("player-selection-list"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                state.serverInfo?.let { info ->
+                state.serverInfo?.let {
                     item {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -601,12 +645,8 @@ fun PlayerSelectionScreen(
                                 verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Text(
-                                    "Connected to LMS ${info.version}",
+                                    "Connected to ${state.serverDisplayName}",
                                     style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    "${info.playerCount} players available",
-                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -666,7 +706,12 @@ fun PlayerSelectionScreen(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Text(group.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            group.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Text(
                                             group.playerIds.joinToString(" · ") { id ->
                                                 state.players.firstOrNull { it.id == id }?.name ?: id

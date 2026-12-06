@@ -346,60 +346,17 @@ class LmsJsonRpcClient(
         playerId: String,
         scope: LmsShuffleScope
     ) {
-        val query = when (scope) {
-            LmsShuffleScope.TRACKS -> LmsLibraryQuery.TRACKS
-            LmsShuffleScope.ARTISTS -> LmsLibraryQuery.ARTISTS
-            LmsShuffleScope.ALBUMS -> LmsLibraryQuery.ALBUMS
+        val lmsScope = when (scope) {
+            LmsShuffleScope.TRACKS -> "tracks"
+            LmsShuffleScope.ARTISTS -> "contributors"
+            LmsShuffleScope.ALBUMS -> "albums"
         }
-        val candidates = getPage(
-            connection = connection,
-            query = query,
-            offset = 0,
-            limit = 100,
-            sort = null
-        ).items
-            .filterNot { it.isContainer }
-            .shuffled()
-        if (candidates.isEmpty()) {
-            throw LmsProtocolException("The library has no items to shuffle.")
-        }
-
         request(
             connection,
             playerId,
             buildJsonArray {
-                add(JsonPrimitive("playlist"))
-                add(JsonPrimitive("clear"))
-            }
-        )
-
-        candidates.forEach { item ->
-            request(
-                connection,
-                playerId,
-                playlistControlCommand(
-                    "add",
-                    item.playlistControlFilterName(),
-                    item.id,
-                    item.playlistControlSort()
-                )
-            )
-        }
-
-        request(
-            connection,
-            playerId,
-            buildJsonArray {
-                add(JsonPrimitive("playlist"))
-                add(JsonPrimitive("shuffle"))
-                add(JsonPrimitive("0"))
-            }
-        )
-        request(
-            connection,
-            playerId,
-            buildJsonArray {
-                add(JsonPrimitive("play"))
+                add(JsonPrimitive("randomplay"))
+                add(JsonPrimitive(lmsScope))
             }
         )
     }

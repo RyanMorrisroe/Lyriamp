@@ -319,6 +319,7 @@ class HomeViewModel(
                         actionMessage = "Playing ${sectionTitle(sectionType)}."
                     )
                 }
+                activePlayerStore.requestPlaybackRefresh()
                 onCompleted?.invoke()
             } catch (exception: CancellationException) {
                 throw exception

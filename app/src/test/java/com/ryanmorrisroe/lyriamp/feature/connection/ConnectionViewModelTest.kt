@@ -79,6 +79,19 @@ class ConnectionViewModelTest {
             assertEquals("listener", viewModel.uiState.value.username)
             assertEquals("private-password", viewModel.uiState.value.password)
 
+            viewModel.onHostChanged("edited.local")
+            viewModel.onPortChanged("9100")
+            viewModel.onServerNameChanged("Edited Server")
+            viewModel.updateServer(savedProfile.id)
+            advanceUntilIdle()
+
+            assertEquals("Server changes saved.", viewModel.uiState.value.savedServerMessage)
+            assertEquals("Edited Server", viewModel.uiState.value.savedServers.single().name)
+            assertEquals(
+                LmsServerConnection("edited.local", 9100, true, "listener", "private-password"),
+                savedServerRepository.getConnection(savedProfile.id)
+            )
+
             viewModel.removeSavedServer(savedProfile.id)
             advanceUntilIdle()
 
@@ -103,6 +116,33 @@ class ConnectionViewModelTest {
                 "Local network access is required to contact your LMS server.",
                 viewModel.uiState.value.errorMessage
             )
+        }
+    }
+
+    @Test
+    fun updatingServerValidatesInputAndReportsMissingProfile() {
+        runViewModelTest {
+            val repository = FakeSavedServerRepository()
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 0) },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = repository
+            )
+
+            viewModel.onHostChanged("lms.local")
+            viewModel.onPortChanged("bad")
+            viewModel.updateServer("missing-id")
+
+            assertEquals("Enter a valid port.", viewModel.uiState.value.savedServerErrorMessage)
+            assertFalse(viewModel.uiState.value.isSavingServer)
+
+            viewModel.onPortChanged("9000")
+            viewModel.updateServer("missing-id")
+            advanceUntilIdle()
+
+            assertEquals("Could not save this server.", viewModel.uiState.value.savedServerErrorMessage)
+            assertFalse(viewModel.uiState.value.isSavingServer)
         }
     }
 
@@ -193,12 +233,16 @@ class ConnectionViewModelTest {
                 savedServerRepository = savedServerRepository
             )
             viewModel.onHostChanged("lms.local")
+            viewModel.onServerNameChanged("Living Room Server")
 
             viewModel.testConnection()
             advanceUntilIdle()
 
             assertEquals("server-1", viewModel.uiState.value.serverProfileId)
             assertEquals("lms.local", viewModel.uiState.value.savedServers.single().host)
+            assertEquals("Living Room Server", viewModel.uiState.value.savedServers.single().name)
+            assertEquals("Living Room Server", viewModel.uiState.value.serverName)
+            assertEquals("Living Room Server", viewModel.uiState.value.serverDisplayName)
         }
     }
 
@@ -226,7 +270,7 @@ class ConnectionViewModelTest {
         runViewModelTest {
             val savedServerRepository = FakeSavedServerRepository()
             val connection = LmsServerConnection("lms.local")
-            val profile = savedServerRepository.save(connection)
+            val profile = savedServerRepository.save(connection, "Downstairs Server")
             val viewModel = ConnectionViewModel(
                 LmsConnectionGateway { LmsServerInfo("9.2.0", 1) },
                 LmsPlayerDirectory { emptyList() },
@@ -238,6 +282,8 @@ class ConnectionViewModelTest {
 
             assertEquals(connection, viewModel.uiState.value.activeConnection)
             assertEquals(profile.id, viewModel.uiState.value.serverProfileId)
+            assertEquals("Downstairs Server", viewModel.uiState.value.serverName)
+            assertEquals("Downstairs Server", viewModel.uiState.value.serverDisplayName)
         }
     }
 
@@ -414,7 +460,7 @@ class ConnectionViewModelTest {
                 ),
                 sentCommands
             )
-            assertEquals(5, statusRequestCount)
+            assertEquals(14, statusRequestCount)
             assertEquals(2, mixerStateRequestCount)
             assertEquals(2, playbackOptionsRequestCount)
             assertEquals(
@@ -477,6 +523,72 @@ class ConnectionViewModelTest {
             viewModel.refreshPlayerStatus()
 
             assertEquals(13.0, viewModel.uiState.value.playerStatus?.positionSeconds ?: 0.0, 0.0)
+        }
+    }
+
+    @Test
+    fun jumpingQueueItemSendsAbsoluteIndexAndRefreshesNowPlaying() {
+        runViewModelTest {
+            var currentIndex = 0
+            val queue = listOf(
+                LmsQueueItem(0, "track-0", "Track 0", null, null, null, null, null),
+                LmsQueueItem(1, "track-1", "Track 1", null, null, null, null, null),
+                LmsQueueItem(2, "track-2", "Track 2", null, null, null, null, null)
+            )
+            val sentCommands = mutableListOf<LmsPlayerCommand>()
+            val remoteGateway = object : TestPlayerRemoteGateway() {
+                override suspend fun getPlayerStatus(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ) = LmsPlayerStatus(
+                    LmsPlaybackMode.PLAYING,
+                    "Track $currentIndex",
+                    null,
+                    null,
+                    0.0,
+                    100.0,
+                    true,
+                    playlistIndex = currentIndex,
+                    trackId = "track-$currentIndex"
+                )
+
+                override suspend fun getPlayerQueue(
+                    connection: LmsServerConnection,
+                    playerId: String,
+                    offset: Int,
+                    limit: Int
+                ) = LmsPlayerQueuePage(
+                    queue.drop(offset).take(limit),
+                    offset,
+                    queue.size,
+                    currentIndex
+                )
+
+                override suspend fun sendCommand(
+                    connection: LmsServerConnection,
+                    playerId: String,
+                    command: LmsPlayerCommand
+                ) {
+                    sentCommands += command
+                    if (command is LmsPlayerCommand.JumpTo) {
+                        currentIndex = command.playlistIndex
+                    }
+                }
+            }
+            val viewModel = connectedViewModel(remoteGateway)
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+
+            viewModel.jumpToPlayerQueueItem(2)
+            advanceUntilIdle()
+
+            assertEquals(listOf(LmsPlayerCommand.JumpTo(2)), sentCommands)
+            assertEquals(2, viewModel.uiState.value.playerStatus?.playlistIndex)
+            assertEquals("Track 2", viewModel.uiState.value.playerStatus?.title)
+            assertEquals(2, viewModel.uiState.value.playerQueueCurrentIndex)
+            assertEquals(2, viewModel.uiState.value.playerQueueOffset)
+            assertFalse(viewModel.uiState.value.isSendingPlayerCommand)
         }
     }
 
@@ -776,6 +888,65 @@ class ConnectionViewModelTest {
             assertEquals("The queue changed, but could not be refreshed.", viewModel.uiState.value.playerQueueErrorMessage)
             assertFalse(viewModel.uiState.value.isLoadingPlayerQueue)
             assertFalse(viewModel.uiState.value.isMutatingPlayerQueue)
+        }
+    }
+
+    @Test
+    fun actionRefreshReportsStatusAndQueueFailuresIndependently() {
+        runViewModelTest {
+            var statusAvailable = true
+            var queueAvailable = true
+            val remoteGateway = object : TestPlayerRemoteGateway() {
+                override suspend fun getPlayerStatus(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ): LmsPlayerStatus {
+                    if (!statusAvailable) throw IllegalStateException("status unavailable")
+                    return LmsPlayerStatus(
+                        LmsPlaybackMode.PLAYING,
+                        "Track",
+                        null,
+                        null,
+                        0.0,
+                        100.0,
+                        true,
+                        playlistIndex = 0,
+                        trackId = "track"
+                    )
+                }
+
+                override suspend fun getPlayerQueue(
+                    connection: LmsServerConnection,
+                    playerId: String,
+                    offset: Int,
+                    limit: Int
+                ): LmsPlayerQueuePage {
+                    if (!queueAvailable) throw IllegalStateException("queue unavailable")
+                    return LmsPlayerQueuePage(
+                        listOf(LmsQueueItem(0, "track", "Track", null, null, null, null, null)),
+                        offset,
+                        1,
+                        0
+                    )
+                }
+            }
+            val viewModel = connectedViewModel(remoteGateway)
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+
+            statusAvailable = false
+            viewModel.refreshNowPlayingAfterAction()
+            advanceUntilIdle()
+            assertEquals("Could not read this player's status.", viewModel.uiState.value.playerErrorMessage)
+            assertNull(viewModel.uiState.value.playerQueueErrorMessage)
+
+            statusAvailable = true
+            queueAvailable = false
+            viewModel.refreshNowPlayingAfterAction()
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.playerErrorMessage)
+            assertEquals("Could not load this player's queue.", viewModel.uiState.value.playerQueueErrorMessage)
         }
     }
 
@@ -1340,24 +1511,53 @@ class ConnectionViewModelTest {
 
         override fun observeServers(): Flow<List<SavedServerProfile>> = profiles
 
-        override suspend fun save(connection: LmsServerConnection): SavedServerProfile {
+        override suspend fun save(
+            connection: LmsServerConnection,
+            name: String?
+        ): SavedServerProfile {
             saveFailure?.let { throw it }
             val normalizedHost = connection.host.trim()
+            val normalizedName = name?.trim()?.takeIf(String::isNotBlank)
             val existingProfile = profiles.value.firstOrNull {
                 it.host.equals(normalizedHost, ignoreCase = true) &&
                     it.port == connection.port && it.useHttps == connection.useHttps
             }
             val profile = existingProfile?.copy(
-                hasCredentials = connection.username != null || connection.password != null
+                hasCredentials = connection.username != null || connection.password != null,
+                name = normalizedName
             ) ?: SavedServerProfile(
                 id = "server-${profiles.value.size + 1}",
                 host = normalizedHost,
                 port = connection.port,
                 useHttps = connection.useHttps,
-                hasCredentials = connection.username != null || connection.password != null
+                hasCredentials = connection.username != null || connection.password != null,
+                name = normalizedName
             )
             connections[profile.id] = connection.copy(host = normalizedHost)
             profiles.value = (profiles.value.filterNot { it.id == profile.id } + profile)
+            return profile
+        }
+
+        override suspend fun update(
+            id: String,
+            connection: LmsServerConnection,
+            name: String?
+        ): SavedServerProfile? {
+            saveFailure?.let { throw it }
+            val existing = profiles.value.firstOrNull { it.id == id } ?: return null
+            val normalizedHost = connection.host.trim()
+            val normalizedName = name?.trim()?.takeIf(String::isNotBlank)
+            val profile = existing.copy(
+                host = normalizedHost,
+                port = connection.port,
+                useHttps = connection.useHttps,
+                hasCredentials = connection.username != null || connection.password != null,
+                name = normalizedName
+            )
+            connections[id] = connection.copy(host = normalizedHost)
+            profiles.value = profiles.value.map {
+                if (it.id == id) profile else it
+            }
             return profile
         }
 

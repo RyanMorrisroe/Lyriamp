@@ -80,6 +80,11 @@ sealed interface LmsPlayerCommand {
     data object Stop : LmsPlayerCommand
     data object Next : LmsPlayerCommand
     data object Previous : LmsPlayerCommand
+    data class JumpTo(val playlistIndex: Int) : LmsPlayerCommand {
+        init {
+            require(playlistIndex >= 0) { "Playlist index cannot be negative." }
+        }
+    }
     data class SeekTo(val positionSeconds: Int) : LmsPlayerCommand {
         init {
             require(positionSeconds >= 0) { "Seek position cannot be negative." }
@@ -101,6 +106,7 @@ sealed interface LmsPlayerCommand {
         Stop -> listOf("stop")
         Next -> listOf("playlist", "index", "+1")
         Previous -> listOf("playlist", "index", "-1")
+        is JumpTo -> listOf("playlist", "index", playlistIndex.toString())
         is SeekTo -> listOf("time", positionSeconds.toString())
         is SetVolume -> listOf("mixer", "volume", percent.toString())
         is SetMuted -> listOf("mixer", "muting", if (muted) "1" else "0")

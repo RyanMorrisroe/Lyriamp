@@ -160,6 +160,26 @@ class PlayerSelectionScreenTest {
     }
 
     @Test
+    fun playerBannerUsesCustomServerNameAndOmitsPlayerCount() {
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(remote, serverName = "Downstairs Server")
+        showScreen(viewModel)
+
+        compose.onNodeWithText("Connected to Downstairs Server").assertIsDisplayed()
+        compose.onNodeWithText("2 players available").assertDoesNotExist()
+    }
+
+    @Test
+    fun playerBannerFallsBackToReportedServerVersion() {
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(remote)
+        showScreen(viewModel)
+
+        compose.onNodeWithText("Connected to LMS test").assertIsDisplayed()
+        compose.onNodeWithText("2 players available").assertDoesNotExist()
+    }
+
+    @Test
     fun editingSavedGroupUpdatesPresetWithoutApplyingIt() {
         val remote = FakePlayerRemoteGateway()
         val group = SavedLmsPlayerGroup(
@@ -288,7 +308,8 @@ class PlayerSelectionScreenTest {
         players: List<LmsPlayer> = listOf(
             LmsPlayer("room-a", "Living Room", "Squeezebox", true, true),
             LmsPlayer("room-b", "Kitchen", "Squeezebox", true, true)
-        )
+        ),
+        serverName: String? = null
     ): ConnectionViewModel {
         return ConnectionViewModel(
             LmsConnectionGateway { LmsServerInfo("test", players.size) },
@@ -297,6 +318,7 @@ class PlayerSelectionScreenTest {
             LmsActivePlayerStore(),
             playerGroupRepository = playerGroupRepository
         ).also {
+            serverName?.let(it::onServerNameChanged)
             it.onHostChanged("lms.local")
             it.testConnection()
             compose.waitUntil(5_000) { it.uiState.value.activeConnection != null }
