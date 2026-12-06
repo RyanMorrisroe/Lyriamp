@@ -1127,6 +1127,10 @@ class LmsJsonRpcClientTest {
             assertThrows(IllegalArgumentException::class.java) {
                 LmsPlayerCommand.SetVolume(101)
             }
+            assertEquals(
+                listOf("mixer", "volume", "23"),
+                LmsPlayerCommand.SetVolume(23).toCliTokens()
+            )
             assertEquals(listOf("mixer", "muting", "1"), LmsPlayerCommand.SetMuted(true).toCliTokens())
             assertEquals(listOf("power", "0"), LmsPlayerCommand.SetPower(false).toCliTokens())
             assertEquals(
@@ -1184,8 +1188,7 @@ class LmsJsonRpcClientTest {
         val capturedCommands = mutableListOf<List<String>>()
         var responseIndex = 0
         val responses = listOf(
-            "{\"id\":1,\"result\":{\"_volume\":\"37\"}}",
-            "{\"id\":1,\"result\":{\"_muting\":1}}"
+            "{\"id\":1,\"result\":{\"_volume\":\"37\"}}"
         )
         val client = HttpClient(MockEngine { request ->
             val requestJson = Json.parseToJsonElement(
@@ -1203,10 +1206,41 @@ class LmsJsonRpcClientTest {
                 "aa:bb:cc:dd:ee:ff"
             )
 
-            assertEquals(LmsPlayerMixerState(37, true), mixerState)
+            assertEquals(LmsPlayerMixerState(37, false), mixerState)
             assertEquals(
-                listOf(listOf("mixer", "volume", "?"), listOf("mixer", "muting", "?")),
+                listOf(listOf("mixer", "volume", "?")),
                 capturedCommands
+            )
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun readsFractionalAndMutedPlayerVolume() = runBlocking {
+        val responses = listOf(
+            """{"id":1,"result":{"_volume":"37.5"}}""",
+            """{"id":1,"result":{"_volume":"-42.5"}}""",
+            """{"id":1,"result":{"_volume":"-0.0"}}"""
+        )
+        var responseIndex = 0
+        val client = HttpClient(MockEngine { respondJson(responses[responseIndex++]) })
+
+        try {
+            val gateway = LmsJsonRpcClient(client)
+            val connection = LmsServerConnection("lms.local")
+
+            assertEquals(
+                LmsPlayerMixerState(38, false),
+                gateway.getPlayerMixerState(connection, "player-1")
+            )
+            assertEquals(
+                LmsPlayerMixerState(43, true),
+                gateway.getPlayerMixerState(connection, "player-1")
+            )
+            assertEquals(
+                LmsPlayerMixerState(0, true),
+                gateway.getPlayerMixerState(connection, "player-1")
             )
         } finally {
             client.close()
@@ -1217,7 +1251,6 @@ class LmsJsonRpcClientTest {
     fun rejectsInvalidMixerAndPlaybackOptionResponses() = runBlocking {
         val responses = listOf(
             """{"id":1,"result":{"_volume":101}}""",
-            """{"id":1,"result":{"_volume":37}}""",
             """{"id":1,"result":{}}""",
             """{"id":1,"result":{}}""",
             """{"id":1,"result":{"_shuffle":9}}""",
