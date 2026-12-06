@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,7 +167,11 @@ fun NowPlayingScreen(
                                     MaterialTheme.colorScheme.onSurface,
                                     Modifier.size(24.dp)
                                 )
-                                Text(currentPlayerName ?: "Players", maxLines = 1)
+                                Text(
+                                    currentPlayerName ?: "Players",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -223,10 +229,20 @@ fun NowPlayingScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 artist?.takeIf(String::isNotBlank)?.let {
                     TextButton(onClick = { onOpenArtist(it) }) {
-                        Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 album?.takeIf(String::isNotBlank)?.let {
@@ -235,7 +251,8 @@ fun NowPlayingScreen(
                             it,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -668,16 +685,64 @@ fun PlayerQueueScreen(
             }
             val currentTitle = status?.title?.takeIf(String::isNotBlank) ?: currentQueueItem?.title
             if (currentTitle != null) {
+                val currentArtist = status?.artist?.takeIf(String::isNotBlank)
+                    ?: currentQueueItem?.artist
+                val currentArtworkId = status?.artworkId ?: currentQueueItem?.artworkId
+                val currentArtworkUrl = status?.artworkUrl ?: currentQueueItem?.artworkUrl
                 Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("queue-now-playing"),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = MaterialTheme.shapes.medium
                 ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("Now playing", style = MaterialTheme.typography.labelMedium)
-                        Text(currentTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        (status?.artist?.takeIf(String::isNotBlank) ?: currentQueueItem?.artist)?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(56.dp).testTag("queue-now-playing-artwork"),
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            LmsArtworkImage(
+                                connection = state.activeConnection,
+                                artworkId = currentArtworkId,
+                                artworkUrl = currentArtworkUrl,
+                                contentDescription = "$currentTitle artwork",
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    currentTitle.take(1).uppercase(),
+                                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text("Now playing", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                currentTitle,
+                                modifier = Modifier.basicMarquee(initialDelayMillis = 1_000),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip
+                            )
+                            currentArtist?.takeIf(String::isNotBlank)?.let { artist ->
+                                Text(
+                                    artist,
+                                    modifier = Modifier.basicMarquee(initialDelayMillis = 1_200),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
                         }
                     }
                 }
@@ -882,7 +947,12 @@ private fun QueueItemRow(
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             val subtitle = listOfNotNull(
                 item.artist,
                 item.album,
@@ -893,7 +963,8 @@ private fun QueueItemRow(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

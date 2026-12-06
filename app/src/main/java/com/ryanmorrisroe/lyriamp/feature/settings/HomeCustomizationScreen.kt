@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryanmorrisroe.lyriamp.data.lms.LmsLibraryFilter
@@ -206,7 +207,9 @@ fun HomeCustomizationScreen(
                                             .padding(horizontal = 8.dp)
                                             .padding(bottom = 12.dp),
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        style = MaterialTheme.typography.labelMedium
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -606,7 +609,13 @@ private fun PinPickerSheet(
                 state.pinCandidates.forEach { item ->
                     ListItem(
                         modifier = Modifier.fillMaxWidth(),
-                        headlineContent = { Text(item.title) },
+                        headlineContent = {
+                            Text(
+                                item.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         supportingContent = {
                             val detail = when (source) {
                                 LmsLibraryItemType.ARTIST -> "Artist"

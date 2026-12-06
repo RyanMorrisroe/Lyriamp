@@ -1047,7 +1047,7 @@ class LmsJsonRpcClientTest {
             assertEquals(
                 listOf("playlist", "index", "12"),
                 Json.parseToJsonElement(
-                    (capturedRequest!!.body as TextContent).text
+                    (checkNotNull(capturedRequest).body as TextContent).text
                 ).jsonObject["params"]?.jsonArray?.get(1)?.jsonArray?.map {
                     it.jsonPrimitive.content
                 }

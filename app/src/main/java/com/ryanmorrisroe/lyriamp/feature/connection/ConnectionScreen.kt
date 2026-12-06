@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
@@ -141,7 +142,13 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onPlayerSelected: () -> Uni
                                 enabled = !state.isLoadingSavedServer &&
                                     state.removingSavedServerId != profile.id
                             ) { viewModel.loadSavedServer(profile.id) },
-                            headlineContent = { Text(profile.host) },
+                            headlineContent = {
+                                Text(
+                                    profile.host,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             supportingContent = {
                                 Text(
                                     "${if (profile.useHttps) "HTTPS" else "HTTP"} · Port ${profile.port} · " +
@@ -299,9 +306,19 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onPlayerSelected: () -> Uni
                                 modifier = Modifier.clickable(enabled = player.connected) {
                                     viewModel.selectPlayer(player.id, onPlayerSelected)
                                 },
-                                headlineContent = { Text(player.name) },
+                                headlineContent = {
+                                    Text(
+                                        player.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 supportingContent = {
-                                    Text("${player.modelName} · ${if (player.connected) "Connected" else "Offline"}")
+                                    Text(
+                                        "${player.modelName} · ${if (player.connected) "Connected" else "Offline"}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 },
                                 trailingContent = {
                                     Switch(

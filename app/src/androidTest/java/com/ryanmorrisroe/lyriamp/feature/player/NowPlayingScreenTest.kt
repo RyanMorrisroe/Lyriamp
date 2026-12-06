@@ -193,6 +193,11 @@ class NowPlayingScreenTest {
         }
 
         compose.onNodeWithContentDescription("Back").assertExists()
+        compose.onNodeWithTag("queue-now-playing").assertExists()
+        compose.onNodeWithTag("queue-now-playing-artwork").assertExists()
+        compose.onNodeWithText("Now playing").assertExists()
+        compose.onNodeWithText("Current Track").assertExists()
+        compose.onNodeWithText("Queue Artist").assertExists()
         compose.onNodeWithContentDescription("Remove Next Track from queue").assertExists()
         compose.onNodeWithText("Up").assertDoesNotExist()
         compose.onNodeWithText("Down").assertDoesNotExist()

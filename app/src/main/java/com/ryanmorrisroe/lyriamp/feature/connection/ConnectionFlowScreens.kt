@@ -131,7 +131,13 @@ fun ConnectionsScreen(
                             enabled = state.removingSavedServerId != profile.id &&
                                 !state.isLoadingSavedServer
                         ) { onConnectSavedServer(profile.id) },
-                        headlineContent = { Text(profile.host) },
+                        headlineContent = {
+                            Text(
+                                profile.host,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         supportingContent = {
                             Text(
                                 "${if (profile.useHttps) "HTTPS" else "HTTP"} · Port ${profile.port} · " +
@@ -666,7 +672,12 @@ fun PlayerSelectionScreen(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Text(group.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            group.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Text(
                                             group.playerIds.joinToString(" · ") { id ->
                                                 state.players.firstOrNull { it.id == id }?.name ?: id
