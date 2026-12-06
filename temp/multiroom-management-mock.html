@@ -127,22 +127,18 @@
     .section-heading small { color: #aaa1a9; font-size: 8px; font-weight: 500; letter-spacing: 0; text-transform: none; }
     .room-list { display: grid; gap: 6px; }
     .room-row { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid #403943; border-radius: 10px; background: #19171c; }
-    .room-row.pending-remove { border-color: #75514b; background: #302326; }
     .room-icon { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #554b52; border-radius: 8px; color: #e7c2a8; font-size: 11px; }
     .room-copy { min-width: 0; flex: 1; }
     .room-name-line { display: flex; min-width: 0; align-items: center; gap: 5px; }
     .room-name { overflow: hidden; font-size: 9px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
     .room-detail { display: block; overflow: hidden; margin-top: 3px; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
     .badge { flex: 0 0 auto; padding: 3px 5px; border-radius: 999px; background: #2b3c32; color: #afd0b5; font-size: 7px; font-weight: 800; white-space: nowrap; }
-    .badge.pending { background: #523a32; color: #f1c39f; }
     .badge.offline { background: #353139; color: #aaa1a9; }
     .row-action { min-width: 56px; padding: 6px 7px; border: 1px solid #68504a; border-radius: 8px; background: #302522; color: #f0c4a4; font-size: 8px; font-weight: 750; white-space: nowrap; }
     .row-action.add { border-color: #4a6650; background: #243328; color: #b9d8bf; }
     .row-action:disabled { cursor: not-allowed; opacity: .4; }
     .sheet-footer { flex: 0 0 auto; padding-top: 9px; border-top: 1px solid #403943; }
     .change-summary { min-height: 13px; margin-bottom: 7px; color: #b9b0b8; font-size: 8px; }
-    .primary-action { width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--accent-strong); color: #211b1c; font-size: 10px; font-weight: 800; }
-    .primary-action:disabled { cursor: not-allowed; opacity: .45; }
     .app-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 0 16px 17px; scrollbar-width: thin; scrollbar-color: #514751 transparent; }
     .server-card { margin: 4px 0 12px; padding: 11px 12px; border: 1px solid #403943; border-radius: 12px; background: #211e24; }
     .server-head { display: flex; justify-content: space-between; gap: 8px; color: #aaa1a9; font-size: 8px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
@@ -194,7 +190,7 @@
     <header>
       <div class="eyebrow">Lyriamp · multiroom management</div>
       <h1>One group, two entry points.</h1>
-      <p class="intro">Rename the Now Playing sheet's "Add rooms" mode to "Multiroom" and let people add or remove rooms from the active group there and on the Players screen. Saved player groups remain unchanged presets.</p>
+      <p class="intro">Rename the Now Playing sheet's "Add rooms" mode to "Multiroom" and let people add or remove rooms from the active group there and on the Players screen. Multiroom changes apply immediately; saved player groups remain unchanged presets.</p>
       <div class="mock-note">Interactive HTML concept only · no app source changed</div>
     </header>
 
@@ -224,7 +220,7 @@
             <header class="sheet-heading">
               <div>
                 <h2 id="multiroomTitle">Multiroom</h2>
-                <p>Change rooms for the current playback</p>
+                <p>Changes apply as you select rooms</p>
               </div>
               <button class="close" type="button" aria-label="Close Multiroom sheet">×</button>
             </header>
@@ -243,8 +239,7 @@
               </section>
             </div>
             <footer class="sheet-footer">
-              <div id="changeSummary" class="change-summary" role="status" aria-live="polite">No pending changes</div>
-              <button id="applyChanges" class="primary-action" type="button" disabled>Apply changes</button>
+              <div id="changeSummary" class="change-summary" role="status" aria-live="polite">Changes apply immediately · removing a room stops it</div>
             </footer>
           </section>
           <div id="sheetToast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -317,8 +312,6 @@
     ];
     let members = ["kitchen", "front-room", "bathroom"];
     let leaderId = "kitchen";
-    const pendingAdds = new Set();
-    const pendingRemovals = new Set();
     let toastTimer;
 
     function roomFor(id) {
@@ -333,7 +326,7 @@
     }
 
     function makeRoomRow(room, action, options = {}) {
-      const row = makeElement("div", `room-row${options.pending ? " pending-remove" : ""}`);
+      const row = makeElement("div", "room-row");
       const icon = makeElement("span", "room-icon", "S");
       icon.setAttribute("aria-hidden", "true");
       row.append(icon);
@@ -342,7 +335,6 @@
       const nameLine = makeElement("div", "room-name-line");
       nameLine.append(makeElement("span", "room-name", room.name));
       if (options.leader) nameLine.append(makeElement("span", "badge", "Leader"));
-      if (options.pending) nameLine.append(makeElement("span", "badge pending", "Will remove"));
       if (!room.connected) nameLine.append(makeElement("span", "badge offline", "Offline"));
       copy.append(nameLine, makeElement("small", "room-detail", room.model));
       row.append(copy);
@@ -358,10 +350,6 @@
       return row;
     }
 
-    function effectiveMembers() {
-      return members.filter(id => !pendingRemovals.has(id)).concat([...pendingAdds]);
-    }
-
     function showToast(id, message) {
       const toast = document.getElementById(id);
       toast.textContent = message;
@@ -371,8 +359,6 @@
     }
 
     function renderSheet() {
-      const effective = effectiveMembers();
-      const nextLeader = effective.includes(leaderId) ? leaderId : effective[0];
       const membersList = document.getElementById("sheetMembers");
       const availableList = document.getElementById("sheetAvailable");
       membersList.replaceChildren();
@@ -380,50 +366,36 @@
 
       for (const id of members) {
         const room = roomFor(id);
-        const pending = pendingRemovals.has(id);
-        const remainingCount = effective.length;
         membersList.append(makeRoomRow(room, {
-          label: pending ? "Undo" : "Remove",
-          style: pending ? "add" : "",
-          disabled: !pending && remainingCount <= 1,
-          ariaLabel: pending ? `Keep ${room.name} in group` : `Remove ${room.name} from group`,
+          label: "Remove",
+          disabled: members.length <= 1,
+          ariaLabel: `Remove ${room.name} from group`,
           onClick: () => {
-            if (pending) pendingRemovals.delete(id);
-            else pendingRemovals.add(id);
+            members = members.filter(memberId => memberId !== id);
+            if (leaderId === id) leaderId = members[0];
             renderAll();
+            showToast("sheetToast", `${room.name} removed and stopped`);
           }
-        }, { leader: id === leaderId && !pending, pending }));
+        }, { leader: id === leaderId }));
       }
 
       for (const room of rooms.filter(candidate => !members.includes(candidate.id))) {
-        const pending = pendingAdds.has(room.id);
         availableList.append(makeRoomRow(room, {
-          label: pending ? "Undo" : "Add",
+          label: "Add",
           style: "add",
           disabled: !room.connected,
-          ariaLabel: pending ? `Remove ${room.name} from pending additions` : `Add ${room.name} to group`,
+          ariaLabel: `Add ${room.name} to group`,
           onClick: () => {
-            if (pending) pendingAdds.delete(room.id);
-            else pendingAdds.add(room.id);
+            members = [...members, room.id];
             renderAll();
+            showToast("sheetToast", `${room.name} added to multiroom`);
           }
-        }, { leader: room.id === nextLeader && pending }));
+        }, { leader: room.id === leaderId }));
       }
 
-      const pendingCount = pendingAdds.size + pendingRemovals.size;
-      const remainingNow = effective.length;
-      document.getElementById("sheetCount").textContent =
-        pendingCount ? `${members.length} now · ${remainingNow} after` : `${members.length} rooms`;
+      document.getElementById("sheetCount").textContent = `${members.length} rooms`;
       document.getElementById("sheetLeader").textContent =
-        nextLeader ? `${roomFor(nextLeader).name} leads playback${nextLeader !== leaderId ? " after apply" : ""}` : "Choose at least one room";
-      document.getElementById("changeSummary").textContent = pendingCount
-        ? `${pendingAdds.size} to add · ${pendingRemovals.size} to remove`
-        : "No pending changes";
-      const applyButton = document.getElementById("applyChanges");
-      applyButton.disabled = pendingCount === 0 || remainingNow === 0;
-      applyButton.textContent = pendingCount
-        ? `Apply ${pendingCount} ${pendingCount === 1 ? "change" : "changes"}`
-        : "Apply changes";
+        leaderId ? `${roomFor(leaderId).name} leads playback` : "Choose at least one room";
     }
 
     function renderManagement() {
@@ -474,17 +446,6 @@
       renderSheet();
       renderManagement();
     }
-
-    document.getElementById("applyChanges").addEventListener("click", () => {
-      members = members
-        .filter(id => !pendingRemovals.has(id))
-        .concat([...pendingAdds].filter(id => !members.includes(id)));
-      if (!members.includes(leaderId)) leaderId = members[0];
-      pendingAdds.clear();
-      pendingRemovals.clear();
-      renderAll();
-      showToast("sheetToast", "Multiroom group updated");
-    });
 
     renderAll();
   </script>

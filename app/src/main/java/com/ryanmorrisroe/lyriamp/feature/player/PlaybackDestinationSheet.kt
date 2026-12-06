@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +46,7 @@ private enum class PlaybackDestinationMode {
     MOVE,
     MULTIROOM
 }
+
 private sealed interface PlaybackDestination {
     data class Player(val id: String, val name: String) : PlaybackDestination
     data class Group(val id: String, val name: String, val playerIds: List<String>) :
@@ -66,15 +67,19 @@ fun PlaybackDestinationSheet(
     val currentRoomIds = state.selectedPlayerIds.ifEmpty {
         listOfNotNull(state.selectedPlayerId)
     }.toSet()
-    var selectedRoomIds by remember(
-        state.activeConnection,
-        state.selectedPlayerId,
-        state.selectedPlayerIds
-    ) {
-        mutableStateOf(currentRoomIds)
-    }
     val isBusy = state.isTransferringPlayback || state.isApplyingPlayerSelection
     val connectedIds = state.players.filter(LmsPlayer::connected).map(LmsPlayer::id).toSet()
+    val movePlayers = if (currentRoomIds.size > 1) {
+        state.players
+    } else {
+        state.players.filterNot { it.id == state.selectedPlayerId }
+    }
+    val currentConnectedRoomIds = currentRoomIds.intersect(connectedIds)
+    val moveGroups = state.playerGroups.filterNot { group ->
+        currentRoomIds.size > 1 &&
+            currentConnectedRoomIds.isNotEmpty() &&
+            group.playerIds.filter(connectedIds::contains).toSet() == currentConnectedRoomIds
+    }
     val currentLeaderName = state.players
         .firstOrNull { it.id == state.selectedPlayerId }
         ?.name
@@ -193,7 +198,7 @@ fun PlaybackDestinationSheet(
             ) {
                 if (mode == PlaybackDestinationMode.MOVE) {
                     Text("Players", style = MaterialTheme.typography.labelLarge)
-                    state.players.forEach { player ->
+                    movePlayers.forEach { player ->
                         val destination = PlaybackDestination.Player(player.id, player.name)
                         DestinationRadioRow(
                             title = player.name,
@@ -204,18 +209,25 @@ fun PlaybackDestinationSheet(
                             ),
                             selected = selectedDestination == destination,
                             enabled = player.connected && !isBusy,
-                            onClick = { selectedDestination = destination }
+                            onClick = {
+                                selectedDestination = destination
+                                onMoveToPlayer(player.id)
+                            }
                         )
                     }
                     Text("Saved player groups", style = MaterialTheme.typography.labelLarge)
-                    if (state.playerGroups.isEmpty()) {
+                    if (moveGroups.isEmpty()) {
                         Text(
-                            "No saved groups yet.",
+                            if (state.playerGroups.isEmpty()) {
+                                "No saved groups yet."
+                            } else {
+                                "No other saved groups."
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
                     } else {
-                        state.playerGroups.forEach { group ->
+                        moveGroups.forEach { group ->
                             val availableIds = group.playerIds.filter(connectedIds::contains)
                             val destination = PlaybackDestination.Group(
                                 id = group.id,
@@ -223,7 +235,7 @@ fun PlaybackDestinationSheet(
                                 playerIds = availableIds
                             )
                             val subtitle = if (availableIds.size == group.playerIds.size) {
-                                "${availableIds.size} players · Preset unchanged"
+                                "${availableIds.size} players"
                             } else {
                                 "${availableIds.size} of ${group.playerIds.size} connected"
                             }
@@ -232,13 +244,16 @@ fun PlaybackDestinationSheet(
                                 subtitle = subtitle,
                                 selected = selectedDestination == destination,
                                 enabled = availableIds.isNotEmpty() && !isBusy,
-                                onClick = { selectedDestination = destination }
+                                onClick = {
+                                    selectedDestination = destination
+                                    onMoveToGroup(group.id)
+                                }
                             )
                         }
                     }
                 } else {
                     val multiroomPlayers = state.players.filter {
-                        it.connected || it.id in selectedRoomIds
+                        it.connected || it.id in currentRoomIds
                     }
                     if (multiroomPlayers.isEmpty()) {
                         Text(
@@ -247,7 +262,7 @@ fun PlaybackDestinationSheet(
                         )
                     } else {
                         multiroomPlayers.forEach { player ->
-                            val checked = player.id in selectedRoomIds
+                            val checked = player.id in currentRoomIds
                             DestinationCheckboxRow(
                                 title = player.name,
                                 subtitle = playerStatusSubtitle(
@@ -257,18 +272,19 @@ fun PlaybackDestinationSheet(
                                 ),
                                 checked = checked,
                                 enabled = !isBusy && player.connected &&
-                                    (!checked || selectedRoomIds.size > 1),
+                                    (!checked || currentRoomIds.size > 1),
                                 onCheckedChange = { checked ->
-                                    selectedRoomIds = if (checked) {
-                                        selectedRoomIds + player.id
+                                    val targetRoomIds = if (checked) {
+                                        currentRoomIds + player.id
                                     } else {
-                                        selectedRoomIds - player.id
+                                        currentRoomIds - player.id
                                     }
+                                    onUpdateMultiroom(targetRoomIds.toList())
                                 }
                             )
                         }
                         Text(
-                            "Removed rooms will stop playing. Keep at least one room in the group.",
+                            "Changes apply immediately. Removed rooms stop playing; keep at least one room.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -292,50 +308,27 @@ fun PlaybackDestinationSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Button(
-                    onClick = {
-                        if (mode == PlaybackDestinationMode.MULTIROOM) {
-                            onUpdateMultiroom(selectedRoomIds.toList())
-                        } else {
-                            when (val destination = selectedDestination) {
-                                is PlaybackDestination.Player -> onMoveToPlayer(destination.id)
-                                is PlaybackDestination.Group -> onMoveToGroup(destination.id)
-                                null -> Unit
-                            }
-                        }
-                    },
-                    enabled = !isBusy && when (mode) {
-                        PlaybackDestinationMode.MOVE -> selectedDestination != null
-                        PlaybackDestinationMode.MULTIROOM ->
-                            selectedRoomIds.isNotEmpty() && selectedRoomIds != currentRoomIds
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("playback-transfer-action")
-                ) {
-                    if (isBusy) {
+                if (isBusy) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 10.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier
+                                .padding(end = 10.dp)
+                                .size(18.dp),
                             strokeWidth = 2.dp
                         )
-                    }
-                    Text(
-                        when {
-                            isBusy -> if (mode == PlaybackDestinationMode.MOVE) {
+                        Text(
+                            if (mode == PlaybackDestinationMode.MOVE) {
                                 "Moving playback..."
                             } else {
                                 "Updating multiroom..."
-                            }
-                            mode == PlaybackDestinationMode.MULTIROOM ->
-                                "Update multiroom (${selectedRoomIds.size})"
-                            selectedDestination is PlaybackDestination.Player ->
-                                "Move playback to ${(selectedDestination as PlaybackDestination.Player).name}"
-                            selectedDestination is PlaybackDestination.Group ->
-                                "Move playback to ${(selectedDestination as PlaybackDestination.Group).name}"
-                            else -> "Choose a destination"
-                        }
-                    )
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }

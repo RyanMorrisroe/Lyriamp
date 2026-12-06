@@ -522,9 +522,7 @@ fun NowPlayingScreen(
                     }
                 },
                 onUpdateMultiroom = { playerIds ->
-                    connectionViewModel.updateCurrentMultiroomGroup(playerIds) {
-                        isDestinationSheetOpen = false
-                    }
+                    connectionViewModel.updateCurrentMultiroomGroup(playerIds)
                 }
             )
         }

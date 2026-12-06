@@ -31,6 +31,8 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
+import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
+import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionUiState
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.ui.theme.LyriampTheme
 import java.util.concurrent.CopyOnWriteArrayList
@@ -231,7 +233,91 @@ class NowPlayingScreenTest {
     }
 
     @Test
-    fun destinationSheetAddsRoomsWithoutChangingTheCurrentLeader() {
+    fun tappingMoveDestinationsImmediatelyInvokesTransferCallbacks() {
+        val state = ConnectionUiState(
+            players = listOf(
+                LmsPlayer("player-1", "Living Room", "Test", true, true),
+                LmsPlayer("player-2", "Kitchen", "Test", true, true),
+                LmsPlayer("player-3", "Bedroom", "Test", true, true)
+            ),
+            selectedPlayerId = "player-1",
+            selectedPlayerIds = listOf("player-1"),
+            playerGroups = listOf(
+                SavedLmsPlayerGroup(
+                    id = "group-1",
+                    endpointKey = "http://lms.local:9000",
+                    name = "Kitchen and Bedroom",
+                    playerIds = listOf("player-2", "player-3")
+                )
+            )
+        )
+        var movedPlayerId: String? = null
+        var movedGroupId: String? = null
+
+        compose.setContent {
+            LyriampTheme(dynamicColor = false) {
+                PlaybackDestinationSheet(
+                    state = state,
+                    onDismiss = {},
+                    onMoveToPlayer = { movedPlayerId = it },
+                    onMoveToGroup = { movedGroupId = it },
+                    onUpdateMultiroom = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("playback-transfer-action").assertDoesNotExist()
+        compose.onNodeWithTag("playback-destination-Living Room").assertDoesNotExist()
+        compose.onNodeWithTag("playback-destination-Kitchen").performClick()
+        compose.runOnIdle { assertEquals("player-2", movedPlayerId) }
+        val groupDestination = compose.onNodeWithTag("playback-destination-Kitchen and Bedroom")
+        groupDestination.assertTextContains("2 players")
+        compose.onNodeWithText("Preset unchanged").assertDoesNotExist()
+        groupDestination.performClick()
+        compose.runOnIdle { assertEquals("group-1", movedGroupId) }
+    }
+
+    @Test
+    fun activeGroupShowsAllPlayersAndHidesTheSameSavedGroupAsADestination() {
+        val state = ConnectionUiState(
+            players = listOf(
+                LmsPlayer("player-1", "Living Room", "Test", true, true),
+                LmsPlayer("player-2", "Kitchen", "Test", true, true),
+                LmsPlayer("player-3", "Bedroom", "Test", true, true)
+            ),
+            selectedPlayerId = "player-1",
+            selectedPlayerIds = listOf("player-1", "player-2"),
+            playerGroups = listOf(
+                SavedLmsPlayerGroup(
+                    id = "downstairs",
+                    endpointKey = "http://lms.local:9000",
+                    name = "Downstairs",
+                    playerIds = listOf("player-1", "player-2")
+                )
+            )
+        )
+
+        compose.setContent {
+            LyriampTheme(dynamicColor = false) {
+                PlaybackDestinationSheet(
+                    state = state,
+                    onDismiss = {},
+                    onMoveToPlayer = {},
+                    onMoveToGroup = {},
+                    onUpdateMultiroom = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("playback-destination-Living Room").assertExists()
+        compose.onNodeWithTag("playback-destination-Kitchen").assertExists()
+        compose.onNodeWithTag("playback-destination-Bedroom").assertExists()
+        compose.onNodeWithTag("playback-destination-Downstairs").assertDoesNotExist()
+        compose.onNodeWithText("No other saved groups.").assertExists()
+    }
+
+    @Test
+    fun destinationSheetAddsRoomsImmediatelyWithoutChangingTheCurrentLeader() {
         val remote = FakePlayerRemoteGateway()
         val players = listOf(
             LmsPlayer("player-1", "Living Room", "Test", true, true),
@@ -260,13 +346,16 @@ class NowPlayingScreenTest {
 
         compose.onNodeWithContentDescription("Transfer playback").performClick()
         compose.onNodeWithText("Playback destination").assertExists()
-        compose.onNodeWithTag("playback-transfer-action").assertIsDisplayed()
+        compose.onNodeWithTag("playback-transfer-action").assertDoesNotExist()
         compose.onNodeWithTag("playback-transfer-multiroom-tab").performClick()
         compose.onNodeWithTag("playback-multiroom-room-Kitchen")
             .assertTextContains("Current Track")
         compose.onNodeWithTag("playback-multiroom-room-Kitchen").performClick()
+        compose.waitUntil(5_000) {
+            viewModel.uiState.value.selectedPlayerIds == listOf("player-1", "player-2") &&
+                !viewModel.uiState.value.isTransferringPlayback
+        }
         compose.onNodeWithTag("playback-multiroom-room-Bedroom").performClick()
-        compose.onNodeWithText("Update multiroom (3)").performClick()
         compose.waitUntil(5_000) {
             viewModel.uiState.value.selectedPlayerIds == listOf("player-1", "player-2", "player-3") &&
                 !viewModel.uiState.value.isTransferringPlayback
@@ -275,7 +364,7 @@ class NowPlayingScreenTest {
         assertEquals("player-1", viewModel.uiState.value.selectedPlayerId)
         compose.onNodeWithText("3 players").assertIsDisplayed()
         compose.onNodeWithText("Living Room + Kitchen + Bedroom").assertDoesNotExist()
-        compose.onNodeWithText("Playback destination").assertDoesNotExist()
+        compose.onNodeWithText("Playback destination").assertExists()
     }
 
     @Test
@@ -313,16 +402,15 @@ class NowPlayingScreenTest {
         compose.onNodeWithContentDescription("Transfer playback").performClick()
         compose.onNodeWithTag("playback-transfer-multiroom-tab").performClick()
         compose.onNodeWithTag("playback-multiroom-room-Kitchen").performClick()
-        compose.onNodeWithText("Update multiroom (1)").performClick()
         compose.waitUntil(5_000) {
             viewModel.uiState.value.selectedPlayerIds == listOf("player-1") &&
-                !viewModel.uiState.value.isTransferringPlayback
+                !viewModel.uiState.value.isTransferringPlayback &&
+                viewModel.uiState.value.playerStatusesById["player-2"]?.mode == LmsPlaybackMode.STOPPED
         }
 
         assertEquals(listOf("player-2"), remote.stoppedPlayers.toList())
         assertEquals("player-1", viewModel.uiState.value.selectedPlayerId)
-        compose.onNodeWithContentDescription("Transfer playback").performClick()
-        compose.onNodeWithTag("playback-transfer-multiroom-tab").performClick()
+        compose.onNodeWithText("Playback destination").assertExists()
         compose.onNodeWithTag("playback-multiroom-room-Kitchen")
             .assertTextContains("Not playing")
     }
