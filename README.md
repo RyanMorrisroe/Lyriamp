@@ -101,17 +101,23 @@ The unfiltered app report is at `app/build/reports/kover/htmlDebug/index.html`; 
 
 The core gate includes LMS data logic, persistence repositories (excluding the Android Keystore adapter), connection and library ViewModels, and library paging. Compose screens, app/navigation wiring, and platform adapters are outside this JVM coverage gate; they remain visible in the full report and need appropriate UI or platform-level checks. Aim as close to 100% as practical for behavior-bearing core code, using tests that verify outcomes and meaningful edge cases rather than merely executing lines.
 
-The instrumented tests include an app-context smoke test and library layout, display-settings, and large-library paging checks. Running them requires a connected API 36+ device or emulator:
+The instrumented tests include an app-context smoke test and library layout, display-settings, and large-library paging checks. The full suite runs in GitHub Actions on an API 36 managed device. Run it locally with Gradle's managed emulator or use a connected API 36+ device:
 
 ```powershell
+.\gradlew.bat :app:ciDeviceDebugAndroidTest
 .\gradlew.bat :app:connectedDebugAndroidTest
+```
+
+```bash
+bash ./gradlew :app:ciDeviceDebugAndroidTest
+bash ./gradlew :app:connectedDebugAndroidTest
 ```
 
 ## Continuous Integration
 
-`.github/workflows/android-ci.yml` runs for pull requests targeting `main`, pushes to `main`, and manual dispatch. The `Android CI / Build and test` job runs both JVM test variants, debug lint, debug and release assembly, verifies the 90% core line-coverage floor, and generates both full-app and core Kover reports. It does not start an emulator; test and coverage reports are uploaded as workflow artifacts.
+`.github/workflows/android-ci.yml` runs for pull requests targeting `main`, pushes to `main`, and manual dispatch. The `Android CI / Build and test` job runs both JVM test variants, debug lint, debug and release assembly, verifies the 90% core line-coverage floor, and generates both full-app and core Kover reports. The separate `Android CI / Instrumented tests` job runs all instrumented tests on an API 36 Gradle Managed Device; JVM, coverage, and managed-device test reports are uploaded as workflow artifacts.
 
-To make the job a required PR gate, add `Android CI / Build and test` as a required status check in the `main` branch ruleset or branch-protection settings. Repository branch protection cannot be configured from this workflow file.
+To make both jobs required PR gates, add `Android CI / Build and test` and `Android CI / Instrumented tests` as required status checks in the `main` branch ruleset or branch-protection settings. Repository branch protection cannot be configured from this workflow file.
 
 ## Project Layout
 

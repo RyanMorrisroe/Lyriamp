@@ -499,18 +499,22 @@ class NowPlayingScreenTest {
         compose.onNodeWithContentDescription("Remove Next Track from queue").assertExists()
         compose.onNodeWithText("Up").assertDoesNotExist()
         compose.onNodeWithText("Down").assertDoesNotExist()
-        val dragHandleBounds = compose.onNodeWithContentDescription(
-            "Drag Next Track to reorder"
-        ).fetchSemanticsNode().boundsInRoot
-        val artworkBounds = compose.onNodeWithTag("queue-artwork-1")
+        val dragHandle = compose.onNodeWithContentDescription(
+            "Drag Next Track to reorder",
+            useUnmergedTree = true
+        )
+        val dragHandleBounds = dragHandle.fetchSemanticsNode().boundsInRoot
+        val artworkBounds = compose.onNodeWithTag("queue-artwork-1", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(dragHandleBounds.right <= artworkBounds.left)
-        compose.onNodeWithContentDescription("Drag Next Track to reorder")
-            .performTouchInput {
-                down(center)
-                moveBy(Offset(0f, 100f), delayMillis = 400)
-                up()
-            }
+        assertTrue(
+            "Drag handle bounds $dragHandleBounds overlap artwork bounds $artworkBounds",
+            dragHandleBounds.right <= artworkBounds.left
+        )
+        dragHandle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 100f), delayMillis = 400)
+            up()
+        }
 
         compose.waitUntil(5_000) { remote.moves.isNotEmpty() }
         assertEquals(listOf(1 to 2), remote.moves.toList())

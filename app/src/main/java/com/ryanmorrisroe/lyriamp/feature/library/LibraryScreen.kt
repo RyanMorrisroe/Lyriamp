@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +41,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,10 +89,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -174,8 +180,20 @@ fun LibraryScreen(
     val visibleCategories = remember {
         libraryCategories.filterNot { it.query == LmsLibraryQuery.PLAYLISTS }
     }
+    val displayedTab = if (state.searchText.isNotBlank()) {
+        state.searchItemType?.let { itemType ->
+            visibleTabs.firstOrNull { it.searchItemType == itemType }
+        } ?: LibraryTab.HOME
+    } else {
+        state.selectedTab
+    }
     var searchVisible by remember { mutableStateOf(false) }
     var sortSheetVisible by remember { mutableStateOf(false) }
+    var isSearchFieldFocused by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val items = viewModel.items.collectAsLazyPagingItems()
     val viewType = if (state.searchText.isNotBlank()) LibraryViewType.SEARCH else when (state.location.query) {
         LmsLibraryQuery.ARTISTS -> LibraryViewType.ARTISTS
@@ -198,22 +216,23 @@ fun LibraryScreen(
             null
         }
     val restoredAnchor = state.scrollAnchor?.takeIf {
+        state.searchItemType == null &&
         it.locationKey == libraryLocationKey(state.locationStack) &&
             it.searchText == state.searchText
     }
-    val listState = key(state.locationStack, state.searchText) {
+    val listState = key(state.locationStack, state.searchText, state.searchItemType) {
         rememberLazyGridState(
             initialFirstVisibleItemIndex = restoredAnchor?.index ?: 0,
             initialFirstVisibleItemScrollOffset = restoredAnchor?.offsetPx ?: 0
         )
     }
-    var isRestoringScroll by remember(state.locationStack, state.searchText) {
+    var isRestoringScroll by remember(state.locationStack, state.searchText, state.searchItemType) {
         mutableStateOf(restoredAnchor != null)
     }
-    var needsPositioning by remember(state.locationStack, state.searchText) {
+    var needsPositioning by remember(state.locationStack, state.searchText, state.searchItemType) {
         mutableStateOf(true)
     }
-    var hasObservedRefresh by remember(state.locationStack, state.searchText) {
+    var hasObservedRefresh by remember(state.locationStack, state.searchText, state.searchItemType) {
         mutableStateOf(false)
     }
     val persistState by rememberUpdatedState(onLibraryStateChanged)
@@ -253,14 +272,23 @@ fun LibraryScreen(
         }
     }
     BackHandler(enabled = queuePickerMode || !state.isAtRoot || state.searchText.isNotBlank()) {
-        if (state.searchText.isNotBlank()) viewModel.setSearchText("")
+        if (isKeyboardVisible || isSearchFieldFocused) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        } else if (state.searchText.isNotBlank()) viewModel.setSearchText("")
         else if (queuePickerMode && state.isAtRoot) onBackFromQueuePicker()
         else viewModel.navigateBack()
     }
-    LaunchedEffect(state.locationStack, state.searchText, items.loadState.refresh) {
+    LaunchedEffect(state.locationStack, state.searchText, state.searchItemType, items.loadState.refresh) {
         if (items.loadState.refresh is LoadState.Loading) hasObservedRefresh = true
     }
-    LaunchedEffect(state.locationStack, state.searchText, items.loadState.refresh, items.itemCount) {
+    LaunchedEffect(
+        state.locationStack,
+        state.searchText,
+        state.searchItemType,
+        items.loadState.refresh,
+        items.itemCount
+    ) {
         if (needsPositioning && restoredAnchor == null) {
             if (listState.firstVisibleItemIndex != 0) listState.scrollToItem(0)
             needsPositioning = false
@@ -277,7 +305,7 @@ fun LibraryScreen(
             needsPositioning = false
         }
     }
-    LaunchedEffect(state.locationStack, state.searchText, items, listState) {
+    LaunchedEffect(state.locationStack, state.searchText, state.searchItemType, items, listState) {
         snapshotFlow {
             if (isRestoringScroll) {
                 null
@@ -301,7 +329,9 @@ fun LibraryScreen(
             .debounce(350)
             .collect { anchor ->
                 viewModel.updateScrollAnchor(anchor)
-                persistState(state.locationStack, state.searchText, anchor)
+                if (state.searchItemType == null) {
+                    persistState(state.locationStack, state.searchText, anchor)
+                }
             }
     }
 
@@ -404,14 +434,14 @@ fun LibraryScreen(
                 .padding(contentPadding)
         ) {
             SecondaryScrollableTabRow(
-                selectedTabIndex = visibleTabs.indexOf(state.selectedTab).coerceAtLeast(0),
+                selectedTabIndex = visibleTabs.indexOf(displayedTab).coerceAtLeast(0),
                 modifier = Modifier.fillMaxWidth().testTag("library-tabs"),
                 edgePadding = 16.dp,
                 divider = {}
             ) {
                 visibleTabs.forEach { tab ->
                     Tab(
-                        selected = state.selectedTab == tab,
+                        selected = displayedTab == tab,
                         onClick = { switchTab(tab) },
                         text = {
                             Text(
@@ -435,7 +465,9 @@ fun LibraryScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .onFocusChanged { isSearchFieldFocused = it.isFocused }
+                        .testTag("library-search-field"),
                     shape = RoundedCornerShape(14.dp),
                     placeholder = {
                         Text(
@@ -445,6 +477,12 @@ fun LibraryScreen(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                    ),
                     leadingIcon = {
                         LibraryGlyphIcon(
                             LibraryGlyph.SEARCH,

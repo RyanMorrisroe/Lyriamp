@@ -88,13 +88,17 @@ private data class ArtistArtworkCacheKey(
     val artistId: String
 )
 
-enum class LibraryTab(val title: String, val query: LmsLibraryQuery?) {
-    HOME("Home", null),
-    ARTISTS("Artists", LmsLibraryQuery.ARTISTS),
-    ALBUMS("Albums", LmsLibraryQuery.ALBUMS),
-    GENRES("Genres", LmsLibraryQuery.GENRES),
-    SONGS("Songs", LmsLibraryQuery.TRACKS),
-    PLAYLISTS("Playlists", LmsLibraryQuery.PLAYLISTS)
+enum class LibraryTab(
+    val title: String,
+    val query: LmsLibraryQuery?,
+    val searchItemType: LmsLibraryItemType?
+) {
+    HOME("Home", null, null),
+    ARTISTS("Artists", LmsLibraryQuery.ARTISTS, LmsLibraryItemType.ARTIST),
+    ALBUMS("Albums", LmsLibraryQuery.ALBUMS, LmsLibraryItemType.ALBUM),
+    GENRES("Genres", LmsLibraryQuery.GENRES, LmsLibraryItemType.GENRE),
+    SONGS("Songs", LmsLibraryQuery.TRACKS, LmsLibraryItemType.TRACK),
+    PLAYLISTS("Playlists", LmsLibraryQuery.PLAYLISTS, null)
 }
 
 data class LibraryTabState(
@@ -112,7 +116,8 @@ data class LibraryUiState(
     val scrollAnchor: LastSessionScrollAnchor? = null,
     val selectedTab: LibraryTab = LibraryTab.HOME,
     val lastVisitedTab: LibraryTab? = null,
-    val tabs: Map<LibraryTab, LibraryTabState> = emptyMap()
+    val tabs: Map<LibraryTab, LibraryTabState> = emptyMap(),
+    val searchItemType: LmsLibraryItemType? = null
 ) {
     val location: LibraryLocation
         get() = locationStack.last()
@@ -144,6 +149,7 @@ class LibraryViewModel(
     private val mutableSelectedTab = MutableStateFlow(LibraryTab.HOME)
     private val mutableLastVisitedTab = MutableStateFlow<LibraryTab?>(null)
     private val mutableTabs = MutableStateFlow<Map<LibraryTab, LibraryTabState>>(emptyMap())
+    private val mutableSearchItemType = MutableStateFlow<LmsLibraryItemType?>(null)
     private val mutableSortPreferences =
         MutableStateFlow<Map<LibraryViewType, LibrarySortPreference>>(emptyMap())
     private val artistArtworkCache = LinkedHashMap<ArtistArtworkCacheKey, String>(
@@ -173,6 +179,9 @@ class LibraryViewModel(
         .map(String::trim)
         .debounce(SEARCH_DEBOUNCE_MILLIS)
         .distinctUntilChanged()
+    private val searchState = combine(debouncedSearch, mutableSearchItemType) { term, itemType ->
+        LibrarySearchState(term, itemType.takeIf { term.isNotEmpty() })
+    }
     private val locationState = combine(
         mutableLocationStack,
         mutableSearchText,
@@ -188,7 +197,13 @@ class LibraryViewModel(
         Triple(isPlayingItem, message, playbackRevision)
     }
 
-    val uiState = combine(locationState, playbackState, mutableRestoredScrollAnchor, tabState) { location, playback, anchor, tabs ->
+    val uiState = combine(
+        locationState,
+        playbackState,
+        mutableRestoredScrollAnchor,
+        tabState,
+        mutableSearchItemType
+    ) { location, playback, anchor, tabs, searchItemType ->
         LibraryUiState(
             locationStack = location.first,
             searchText = location.second,
@@ -199,7 +214,8 @@ class LibraryViewModel(
             scrollAnchor = anchor,
             selectedTab = tabs.first,
             lastVisitedTab = tabs.second,
-            tabs = tabs.third
+            tabs = tabs.third,
+            searchItemType = searchItemType
         )
     }.stateIn(
         viewModelScope,
@@ -209,28 +225,34 @@ class LibraryViewModel(
 
     val items: Flow<PagingData<LmsLibraryItem>> = combine(
         mutableLocationStack,
-        debouncedSearch,
+        searchState,
         activePlayerStore.activePlayer,
         mutableRestoredScrollAnchor,
         mutableSortPreferences
-    ) { locationStack, searchTerm, activePlayer, anchor, sortPreferences ->
+    ) { locationStack, search, activePlayer, anchor, sortPreferences ->
         val locationKey = libraryLocationKey(locationStack)
         val matchingAnchor = anchor?.takeIf {
-            it.locationKey == locationKey && it.searchText == searchTerm
+            it.locationKey == locationKey && it.searchText == search.term
         }
         LibraryLoadRequest(
             locationStack.last(),
-            searchTerm,
+            search.term,
             activePlayer,
             matchingAnchor?.index,
-            sortPreferenceFor(locationStack.last(), searchTerm, sortPreferences)
+            sortPreferenceFor(locationStack.last(), search.term, sortPreferences),
+            search.itemType
         )
     }.flatMapLatest { request ->
         val player = request.activePlayer
         when {
             player == null -> flowOf(PagingData.empty())
             request.searchTerm.isNotEmpty() -> Pager(pagingConfig, initialKey = request.initialKey) {
-                LmsLibrarySearchPagingSource(libraryGateway, player, request.searchTerm)
+                LmsLibrarySearchPagingSource(
+                    libraryGateway,
+                    player,
+                    request.searchTerm,
+                    request.searchItemType
+                )
             }.flow
             request.location.query != null -> {
                 val query = request.location.query
@@ -262,8 +284,10 @@ class LibraryViewModel(
         if (value.isBlank() && mutableSearchText.value.isNotBlank()) {
             mutableRestoredScrollAnchor.value = mutableTabs.value[mutableSelectedTab.value]?.anchor
                 ?.takeIf { it.searchText.isBlank() && it.locationKey == libraryLocationKey(mutableLocationStack.value) }
+            mutableSearchItemType.value = null
         } else if (value.isNotBlank() && mutableSearchText.value.isBlank()) {
             mutableRestoredScrollAnchor.value = null
+            mutableSearchItemType.value = null
         }
         mutableSearchText.value = value
     }
@@ -282,6 +306,7 @@ class LibraryViewModel(
             listOf(LibraryLocation("Library")) + locationStack
         }
         mutableSearchText.value = searchText
+        mutableSearchItemType.value = null
         mutableRestoredScrollAnchor.value = scrollAnchor
         val restoredTabs = tabs.mapNotNull { (name, snapshot) ->
             val tab = LibraryTab.entries.find {
@@ -327,6 +352,7 @@ class LibraryViewModel(
     fun resetToRoot() {
         mutableLocationStack.value = listOf(LibraryLocation("Library"))
         mutableSearchText.value = ""
+        mutableSearchItemType.value = null
         mutableRestoredScrollAnchor.value = null
         mutableSelectedTab.value = LibraryTab.HOME
         mutableLastVisitedTab.value = null
@@ -341,6 +367,7 @@ class LibraryViewModel(
     fun openPinnedLocation(locations: List<LibraryLocation>, tab: LibraryTab) {
         rememberCurrentTab()
         mutableSearchText.value = ""
+        mutableSearchItemType.value = null
         mutableRestoredScrollAnchor.value = null
         mutableSelectedTab.value = tab
         mutableLocationStack.value = locations
@@ -353,9 +380,15 @@ class LibraryViewModel(
     }
 
     fun selectTab(tab: LibraryTab) {
-        if (tab == mutableSelectedTab.value && mutableSearchText.value.isBlank()) return
+        if (mutableSearchText.value.isNotBlank()) {
+            mutableSearchItemType.value = tab.searchItemType
+            mutableRestoredScrollAnchor.value = null
+            return
+        }
+        if (tab == mutableSelectedTab.value) return
         rememberCurrentTab()
         mutableSearchText.value = ""
+        mutableSearchItemType.value = null
         mutableSelectedTab.value = tab
         if (tab == LibraryTab.HOME) {
             mutableLocationStack.value = listOf(LibraryLocation("Library"))
@@ -451,6 +484,7 @@ class LibraryViewModel(
         }
         if (nextLocation != null) {
             mutableSearchText.value = ""
+            mutableSearchItemType.value = null
             mutableLocationStack.update { it + nextLocation }
             mutableRestoredScrollAnchor.value = null
             rememberCurrentTab()
@@ -467,6 +501,7 @@ class LibraryViewModel(
         rememberCurrentTab()
         mutableLocationStack.value = listOf(LibraryLocation("Library"))
         mutableSearchText.value = ""
+        mutableSearchItemType.value = null
         mutableRestoredScrollAnchor.value = null
         mutableSelectedTab.value = LibraryTab.HOME
         mutableMessage.value = null
@@ -645,7 +680,13 @@ class LibraryViewModel(
         val searchTerm: String,
         val activePlayer: LmsActivePlayer?,
         val initialKey: Int?,
-        val sortPreference: LibrarySortPreference?
+        val sortPreference: LibrarySortPreference?,
+        val searchItemType: LmsLibraryItemType?
+    )
+
+    private data class LibrarySearchState(
+        val term: String,
+        val itemType: LmsLibraryItemType?
     )
 
     private companion object {
@@ -681,7 +722,7 @@ internal class LmsAlbumTracksPagingSource(
         val end = (offset + limit).coerceAtMost(tracks.size)
         val pageItems = if (offset < end) tracks.subList(offset, end) else emptyList()
 
-        LoadResult.Page(
+        return LoadResult.Page(
             data = pageItems,
             prevKey = if (offset == 0) null else (offset - limit).coerceAtLeast(0),
             nextKey = if (end >= tracks.size) null else end,
@@ -839,7 +880,8 @@ internal class LmsLibraryPagingSource(
 internal class LmsLibrarySearchPagingSource(
     private val gateway: LmsLibraryGateway,
     private val activePlayer: LmsActivePlayer,
-    private val term: String
+    private val term: String,
+    private val itemType: LmsLibraryItemType? = null
 ) : PagingSource<Int, LmsLibraryItem>() {
     override val jumpingSupported: Boolean = true
 
@@ -851,15 +893,76 @@ internal class LmsLibrarySearchPagingSource(
             0,
             limit
         )
+        if (itemType != null) {
+            loadItemTypePage(firstPages, itemType, params.key ?: 0, limit)
+        } else {
+            loadCombinedPage(firstPages, params.key ?: 0, limit)
+        }
+    } catch (exception: CancellationException) {
+        throw exception
+    } catch (exception: Exception) {
+        LoadResult.Error(exception)
+    }
+
+    private suspend fun loadItemTypePage(
+        firstPages: LmsLibrarySearchResults,
+        itemType: LmsLibraryItemType,
+        requestedOffset: Int,
+        limit: Int
+    ): LoadResult.Page<Int, LmsLibraryItem> {
+        val firstPage = firstPages.pageFor(itemType)
+        val totalCount = firstPage.totalCount
+        val offset = requestedOffset.coerceIn(0, totalCount)
+        val requestedEnd = (offset.toLong() + limit).coerceAtMost(totalCount.toLong()).toInt()
+        val requestedCount = requestedEnd - offset
+        val categoryPage = if (
+            requestedCount == 0 ||
+            offset >= firstPage.offset &&
+            requestedEnd <= firstPage.offset + firstPage.items.size
+        ) {
+            firstPage
+        } else {
+            gateway.search(
+                activePlayer.connection,
+                term,
+                offset,
+                requestedCount
+            ).pageFor(itemType)
+        }
+        val pageStart = offset - categoryPage.offset
+        val items = if (requestedCount == 0) {
+            emptyList()
+        } else {
+            categoryPage.items.subList(pageStart, pageStart + requestedCount)
+        }
+        val nextOffset = offset + items.size
+        return LoadResult.Page(
+            data = items,
+            prevKey = if (offset == 0) null else (offset - limit).coerceAtLeast(0),
+            nextKey = if (items.isEmpty() || nextOffset >= totalCount) null else nextOffset,
+            itemsBefore = offset,
+            itemsAfter = (totalCount - nextOffset).coerceAtLeast(0)
+        )
+    }
+
+    private suspend fun loadCombinedPage(
+        firstPages: LmsLibrarySearchResults,
+        requestedOffset: Int,
+        limit: Int
+    ): LoadResult.Page<Int, LmsLibraryItem> {
         val totalCount = firstPages.artists.totalCount +
             firstPages.albums.totalCount +
+            firstPages.genres.totalCount +
             firstPages.tracks.totalCount
-        val offset = (params.key ?: 0).coerceIn(0, totalCount)
+        val offset = requestedOffset.coerceIn(0, totalCount)
         val requestedEnd = (offset.toLong() + limit).coerceAtMost(totalCount.toLong()).toInt()
         val categories = listOf(
             firstPages.artists to 0,
             firstPages.albums to firstPages.artists.totalCount,
-            firstPages.tracks to firstPages.artists.totalCount + firstPages.albums.totalCount
+            firstPages.genres to firstPages.artists.totalCount + firstPages.albums.totalCount,
+            firstPages.tracks to firstPages.artists.totalCount +
+                firstPages.albums.totalCount +
+                firstPages.genres.totalCount
         )
         val items = buildList {
             categories.forEachIndexed { index, (firstPage, categoryStart) ->
@@ -888,20 +991,16 @@ internal class LmsLibrarySearchPagingSource(
             }
         }
         val nextOffset = offset + items.size
-        LoadResult.Page(
+        return LoadResult.Page(
             data = items,
             prevKey = if (offset == 0) null else (offset - limit).coerceAtLeast(0),
             nextKey = if (items.isEmpty() || nextOffset >= totalCount) null else nextOffset,
             itemsBefore = offset,
             itemsAfter = (totalCount - nextOffset).coerceAtLeast(0)
         )
-    } catch (exception: CancellationException) {
-        throw exception
-    } catch (exception: Exception) {
-        LoadResult.Error(exception)
     }
 
-    // Search pages use one global offset across artists, albums, and tracks.
+    // Search pages use absolute offsets within either the combined or selected-type result set.
     override fun getRefreshKey(state: PagingState<Int, LmsLibraryItem>): Int? = state.anchorPosition
 
     private companion object {
@@ -912,7 +1011,16 @@ internal class LmsLibrarySearchPagingSource(
 private fun LmsLibrarySearchResults.pageAt(index: Int): LmsLibraryPage = when (index) {
     0 -> artists
     1 -> albums
+    2 -> genres
     else -> tracks
+}
+
+private fun LmsLibrarySearchResults.pageFor(type: LmsLibraryItemType): LmsLibraryPage = when (type) {
+    LmsLibraryItemType.ARTIST -> artists
+    LmsLibraryItemType.ALBUM -> albums
+    LmsLibraryItemType.GENRE -> genres
+    LmsLibraryItemType.TRACK -> tracks
+    LmsLibraryItemType.PLAYLIST -> throw IllegalArgumentException("Playlist search is not supported.")
 }
 
 fun libraryLocationKey(locationStack: List<LibraryLocation>): String =

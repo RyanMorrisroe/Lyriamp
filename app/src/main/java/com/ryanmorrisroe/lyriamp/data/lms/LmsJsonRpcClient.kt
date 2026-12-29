@@ -193,6 +193,13 @@ class LmsJsonRpcClient(
         validateLibraryPage(offset, limit)
         require(term.isNotBlank()) { "Enter a search term." }
         val result = request(connection, "", librarySearchCommand(term, offset, limit))
+        val genres = getPage(
+            connection = connection,
+            query = LmsLibraryQuery.GENRES,
+            offset = offset,
+            limit = limit,
+            search = term
+        )
         val artists = result.searchPage(
             loopName = "contributors_loop",
             countField = "contributors_count",
@@ -245,7 +252,8 @@ class LmsJsonRpcClient(
                 itemType = LmsLibraryItemType.TRACK,
                 offset = offset,
                 artworkIdFields = arrayOf("coverid", "artwork_track_id")
-            )
+            ),
+            genres = genres
         )
     }
 

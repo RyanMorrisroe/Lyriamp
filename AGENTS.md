@@ -1,4 +1,4 @@
-- Main CI-equivalent checks are defined in `.github/workflows/android-ci.yml`: both unit-test variants, debug lint, debug/release assembly, a 90% core line-coverage verification, and full-app/core Kover HTML reports.
+- Main CI checks are defined in `.github/workflows/android-ci.yml`: both unit-test variants, debug lint, debug/release assembly, a 90% core line-coverage verification, full-app/core Kover HTML reports, and the full instrumented suite on an API 36 Gradle Managed Device.
 - Kover's debug report remains app-wide and unfiltered, including Compose and platform code. A separate `core` variant enforces at least 90% line coverage for LMS data logic, persistence repositories (excluding the Android Keystore adapter), connection and library ViewModels, and library paging. Keep the report scopes distinct; do not present aggregate app coverage as the core-logic gate. Aim near 100% for behavior-bearing core code without adding tests solely to execute lines.
 # Agent Guide
 
@@ -44,7 +44,7 @@ Audio is rendered by LMS players; Lyriamp sends remote commands and does not pla
 - Local unit tests do not need an emulator: `:app:testDebugUnitTest` and `:app:testReleaseUnitTest`.
 - Main CI-equivalent checks are defined in `.github/workflows/android-ci.yml`: both unit-test variants, debug lint, debug/release assembly, a 90% core line-coverage verification, and full-app/core Kover HTML reports.
 - Compose Preview runfiles require Android resources in local unit tests. Preserve `testOptions.unitTests.isIncludeAndroidResources = true` and `android.onlyEnableUnitTestForTheTestedBuildType=false`; the latter restores release unit-test components required by AGP Preview tasks.
-- `:app:connectedDebugAndroidTest` requires a connected API 36+ device or emulator and is not part of the emulator-free CI job.
+- `:app:ciDeviceDebugAndroidTest` provisions the API 36 managed emulator and runs all instrumentation tests; CI runs it in a separate job. `:app:connectedDebugAndroidTest` remains available for a connected API 36+ device or emulator.
 - Kover's debug report remains app-wide and unfiltered, including Compose and platform code. A separate `core` variant enforces at least 90% line coverage for LMS data logic, persistence repositories (excluding the Android Keystore adapter), connection and library ViewModels, and library paging. Keep the report scopes distinct; do not present aggregate app coverage as the core-logic gate. Aim near 100% for behavior-bearing core code without adding tests solely to execute lines.
 
 ## Pull Requests

@@ -129,7 +129,8 @@ data class LmsLibraryPage(
 data class LmsLibrarySearchResults(
     val artists: LmsLibraryPage,
     val albums: LmsLibraryPage,
-    val tracks: LmsLibraryPage
+    val tracks: LmsLibraryPage,
+    val genres: LmsLibraryPage = LmsLibraryPage(emptyList(), 0, 0)
 )
 
 internal fun List<LmsLibraryItem>.sortedForAlbumTracks(): List<LmsLibraryItem> =

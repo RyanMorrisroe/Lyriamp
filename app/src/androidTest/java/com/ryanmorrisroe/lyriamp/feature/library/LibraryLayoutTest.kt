@@ -1,9 +1,11 @@
 package com.ryanmorrisroe.lyriamp.feature.library
 
+import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayer
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayerStore
 import com.ryanmorrisroe.lyriamp.data.lms.LmsConnectionGateway
@@ -116,9 +120,47 @@ class LibraryLayoutTest {
         compose.onNodeWithContentDescription("Play playback").fetchSemanticsNode()
         compose.onNodeWithContentDescription("Next track").fetchSemanticsNode()
 
-        compose.onNodeWithContentDescription("More actions").performClick()
-        compose.onNodeWithText("Players").fetchSemanticsNode()
-        compose.onNodeWithText("Settings").fetchSemanticsNode()
+        compose.onNodeWithContentDescription("Change players").fetchSemanticsNode()
+        compose.onNodeWithContentDescription("Settings").fetchSemanticsNode()
+    }
+
+    @Test
+    fun searchKeepsQueryWhenKeyboardIsDismissedAndFiltersByTab() {
+        showLibrary(FakeDisplayPreferences())
+
+        compose.onNodeWithTag("library-search-field").performClick()
+        compose.onNodeWithTag("library-search-field").performTextInput("jazz")
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Search Artist").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Search Genre").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("library-search-field").assertTextContains("jazz")
+
+        compose.onNodeWithText("Search Genre").assertExists()
+        compose.onAllNodesWithText("Albums").onFirst().performClick()
+        compose.onNodeWithTag("library-search-field").assertTextContains("jazz")
+        compose.onNodeWithText("Search Album").assertExists()
+        compose.onNodeWithText("Search Artist").assertDoesNotExist()
+        compose.onNodeWithText("Search Genre").assertDoesNotExist()
+
+        compose.onAllNodesWithText("Genres").onFirst().performClick()
+        compose.onNodeWithTag("library-search-field").assertTextContains("jazz")
+        compose.onNodeWithText("Search Genre").assertExists()
+        compose.onNodeWithText("Search Album").assertDoesNotExist()
+
+        compose.onAllNodesWithText("Songs").onFirst().performClick()
+        compose.onNodeWithText("Search Track").assertExists()
+        compose.onNodeWithText("Search Genre").assertDoesNotExist()
+
+        compose.onAllNodesWithText("Artists").onFirst().performClick()
+        compose.onNodeWithText("Search Artist").assertExists()
+        compose.onNodeWithText("Search Track").assertDoesNotExist()
+
+        compose.onAllNodesWithText("Home").onFirst().performClick()
+        compose.onNodeWithTag("library-search-field").assertTextContains("jazz")
+        compose.onNodeWithText("Search Genre").assertExists()
+        compose.onNodeWithText("Search Artist").assertExists()
     }
 
     @Test
@@ -170,13 +212,16 @@ class LibraryLayoutTest {
             compose.onAllNodesWithText("Album 0").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Play Album 0").fetchSemanticsNode()
-        compose.onNodeWithText("Album", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(
+            "Album · Album Artist · 1999",
+            useUnmergedTree = true
+        ).assertDoesNotExist()
         compose.onAllNodesWithText("Album Artist · 1999", useUnmergedTree = true)
             .onFirst().fetchSemanticsNode()
         compose.onNodeWithTag("library-layout-option-COVER_WALL")
-            .assertWidthIsEqualTo(40.dp)
+            .assertWidthIsEqualTo(38.dp)
         compose.onNodeWithTag("library-layout-glyph-COVER_WALL", useUnmergedTree = true)
-            .assertWidthIsEqualTo(22.dp)
+            .assertWidthIsEqualTo(18.dp)
         compose.onNodeWithTag("library-sort-chip").assertExists()
         compose.onNodeWithTag("library-sort-chip").performClick()
         compose.onNodeWithTag("library-sort-by").performClick()
@@ -271,7 +316,10 @@ class LibraryLayoutTest {
 
         compose.onAllNodesWithText("Album Artist · 1999", useUnmergedTree = true)
             .onFirst().fetchSemanticsNode()
-        compose.onNodeWithText("Album", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(
+            "Album · Album Artist · 1999",
+            useUnmergedTree = true
+        ).assertDoesNotExist()
     }
 
     @Test
@@ -628,7 +676,8 @@ class LibraryLayoutTest {
                     artist = "Track Artist",
                     album = "Track Album",
                     durationSeconds = 180.0
-                )
+                ),
+                genres = page(LmsLibraryItemType.GENRE, "Search Genre")
             )
         }
 
