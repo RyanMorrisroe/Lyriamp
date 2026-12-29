@@ -156,6 +156,7 @@ class LibraryViewModelTest {
             viewModel.updateScrollAnchor(browse)
             viewModel.setSearchText("blue")
             viewModel.updateScrollAnchor(browse.copy(searchText = "blue", index = 3))
+            viewModel.setSearchText("")
             viewModel.selectTab(LibraryTab.HOME)
             viewModel.selectTab(LibraryTab.ALBUMS)
             advanceUntilIdle()
@@ -413,6 +414,31 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun selectingSearchTypeKeepsQueryAndClearRestoresBrowseTab() {
+        runLibraryViewModelTest {
+            val viewModel = LibraryViewModel(FakeLibraryGateway(), LmsActivePlayerStore())
+            viewModel.selectTab(LibraryTab.ALBUMS)
+            viewModel.setSearchText("blue")
+            advanceUntilIdle()
+
+            viewModel.selectTab(LibraryTab.GENRES)
+            advanceUntilIdle()
+
+            assertEquals("blue", viewModel.uiState.value.searchText)
+            assertEquals(LibraryTab.ALBUMS, viewModel.uiState.value.selectedTab)
+            assertEquals(LmsLibraryItemType.GENRE, viewModel.uiState.value.searchItemType)
+
+            viewModel.setSearchText("")
+            advanceUntilIdle()
+
+            assertEquals("", viewModel.uiState.value.searchText)
+            assertEquals(LibraryTab.ALBUMS, viewModel.uiState.value.selectedTab)
+            assertEquals(null, viewModel.uiState.value.searchItemType)
+            assertEquals(LmsLibraryQuery.ALBUMS, viewModel.uiState.value.location.query)
+        }
+    }
+
+    @Test
     fun albumTrackPagingSortsByDiscThenTrack() = runTest {
         val gateway = FakeLibraryGateway().apply {
             page = LmsLibraryPage(
@@ -636,21 +662,22 @@ class LibraryViewModelTest {
                 LmsLibrarySearchResults(
                     searchPage(LmsLibraryItemType.ARTIST, 2, offset, limit),
                     searchPage(LmsLibraryItemType.ALBUM, 1, offset, limit),
-                    searchPage(LmsLibraryItemType.TRACK, 4, offset, limit)
+                    searchPage(LmsLibraryItemType.TRACK, 4, offset, limit),
+                    searchPage(LmsLibraryItemType.GENRE, 1, offset, limit)
                 )
             }
         }
         val source = LmsLibrarySearchPagingSource(gateway, activePlayer(), "query")
 
-        val result = source.load(PagingSource.LoadParams.Refresh(1, 3, false))
+        val result = source.load(PagingSource.LoadParams.Refresh(1, 4, false))
 
         assertTrue(result is PagingSource.LoadResult.Page)
         val page = result as PagingSource.LoadResult.Page
-        assertEquals(listOf("ARTIST-1", "ALBUM-0", "TRACK-0"), page.data.map { it.id })
+        assertEquals(listOf("ARTIST-1", "ALBUM-0", "GENRE-0", "TRACK-0"), page.data.map { it.id })
         assertEquals(1, page.itemsBefore)
         assertEquals(3, page.itemsAfter)
-        assertEquals(4, page.nextKey)
-        assertEquals(listOf(0 to 3), gateway.searchRequests)
+        assertEquals(5, page.nextKey)
+        assertEquals(listOf(0 to 4), gateway.searchRequests)
     }
 
     @Test
@@ -660,7 +687,8 @@ class LibraryViewModelTest {
                 LmsLibrarySearchResults(
                     searchPage(LmsLibraryItemType.ARTIST, 2, offset, limit),
                     searchPage(LmsLibraryItemType.ALBUM, 1, offset, limit),
-                    searchPage(LmsLibraryItemType.TRACK, 100, offset, limit)
+                    searchPage(LmsLibraryItemType.TRACK, 100, offset, limit),
+                    searchPage(LmsLibraryItemType.GENRE, 2, offset, limit)
                 )
             }
         }
@@ -670,9 +698,55 @@ class LibraryViewModelTest {
 
         assertTrue(result is PagingSource.LoadResult.Page)
         val page = result as PagingSource.LoadResult.Page
-        assertEquals(listOf("TRACK-27", "TRACK-28"), page.data.map { it.id })
+        assertEquals(listOf("TRACK-25", "TRACK-26"), page.data.map { it.id })
         assertEquals(30, page.itemsBefore)
-        assertEquals(listOf(0 to 2, 27 to 2), gateway.searchRequests)
+        assertEquals(listOf(0 to 2, 25 to 2), gateway.searchRequests)
+    }
+
+    @Test
+    fun searchPagingFiltersAndPagesTheSelectedGenreResults() = runTest {
+        val gateway = FakeLibraryGateway().apply {
+            searchHandler = { offset, limit ->
+                LmsLibrarySearchResults(
+                    searchPage(LmsLibraryItemType.ARTIST, 4, offset, limit),
+                    searchPage(LmsLibraryItemType.ALBUM, 5, offset, limit),
+                    searchPage(LmsLibraryItemType.TRACK, 6, offset, limit),
+                    searchPage(LmsLibraryItemType.GENRE, 3, offset, limit)
+                )
+            }
+        }
+        val source = LmsLibrarySearchPagingSource(
+            gateway,
+            activePlayer(),
+            "query",
+            LmsLibraryItemType.GENRE
+        )
+
+        val result = source.load(PagingSource.LoadParams.Refresh(1, 1, false))
+
+        assertTrue(result is PagingSource.LoadResult.Page)
+        val page = result as PagingSource.LoadResult.Page
+        assertEquals(listOf("GENRE-1"), page.data.map { it.id })
+        assertEquals(1, page.itemsBefore)
+        assertEquals(1, page.itemsAfter)
+        assertEquals(2, page.nextKey)
+        assertEquals(listOf(0 to 1, 1 to 1), gateway.searchRequests)
+
+        gateway.searchRequests.clear()
+        val cachedSource = LmsLibrarySearchPagingSource(
+            gateway,
+            activePlayer(),
+            "query",
+            LmsLibraryItemType.GENRE
+        )
+        val cachedResult = cachedSource.load(PagingSource.LoadParams.Refresh(0, 2, false))
+
+        assertTrue(cachedResult is PagingSource.LoadResult.Page)
+        assertEquals(
+            listOf("GENRE-0", "GENRE-1"),
+            (cachedResult as PagingSource.LoadResult.Page).data.map { it.id }
+        )
+        assertEquals(listOf(0 to 2), gateway.searchRequests)
     }
 
     @Test
@@ -693,6 +767,27 @@ class LibraryViewModelTest {
         assertTrue(result is PagingSource.LoadResult.Page)
         assertEquals("ALBUM-1", (result as PagingSource.LoadResult.Page).data.single().id)
         assertEquals(listOf(0 to 1, 1 to 1), gateway.searchRequests)
+    }
+
+    @Test
+    fun searchPagingFetchesAnUncachedGenrePageAtItsCategoryOffset() = runTest {
+        val gateway = FakeLibraryGateway().apply {
+            searchHandler = { offset, limit ->
+                LmsLibrarySearchResults(
+                    searchPage(LmsLibraryItemType.ARTIST, 2, offset, limit),
+                    searchPage(LmsLibraryItemType.ALBUM, 1, offset, limit),
+                    searchPage(LmsLibraryItemType.TRACK, 6, offset, limit),
+                    searchPage(LmsLibraryItemType.GENRE, 4, offset, limit)
+                )
+            }
+        }
+        val source = LmsLibrarySearchPagingSource(gateway, activePlayer(), "query")
+
+        val result = source.load(PagingSource.LoadParams.Refresh(5, 1, false))
+
+        assertTrue(result is PagingSource.LoadResult.Page)
+        assertEquals("GENRE-2", (result as PagingSource.LoadResult.Page).data.single().id)
+        assertEquals(listOf(0 to 1, 2 to 1), gateway.searchRequests)
     }
 
     @Test

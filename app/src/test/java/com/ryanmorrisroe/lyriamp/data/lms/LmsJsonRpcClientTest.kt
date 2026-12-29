@@ -551,7 +551,7 @@ class LmsJsonRpcClientTest {
     }
 
     @Test
-    fun searchesArtistsAlbumsAndTracksInBoundedGroups() = runBlocking {
+    fun searchesArtistsAlbumsGenresAndTracksInBoundedGroups() = runBlocking {
         val capturedRequests = mutableListOf<HttpRequestData>()
         var responseIndex = 0
         val client = HttpClient(MockEngine { request ->
@@ -566,6 +566,11 @@ class LmsJsonRpcClientTest {
                     }}
                 """.trimIndent()
                 1 -> """
+                    {"id":1,"result":{"count":1,"genres_loop":[
+                      {"id":8,"genre":"Genre"}
+                    ]}}
+                """.trimIndent()
+                2 -> """
                     {"id":1,"result":{"count":1,"albums_loop":[
                       {"id":5,"album":"Album","artist":"Album Artist","year":2001}
                     ]}}
@@ -585,6 +590,8 @@ class LmsJsonRpcClientTest {
 
             assertEquals(listOf("Artist"), results.artists.items.map { it.title })
             assertEquals(2, results.artists.totalCount)
+            assertEquals(listOf("Genre"), results.genres.items.map { it.title })
+            assertEquals(1, results.genres.totalCount)
             assertEquals("6", results.albums.items.single().artworkId)
             assertEquals("Album Artist", results.albums.items.single().artist)
             assertEquals("2001", results.albums.items.single().year)
@@ -596,6 +603,7 @@ class LmsJsonRpcClientTest {
             assertEquals(
                 listOf(
                     listOf("search", "20", "10", "term:blue train", "extended:1"),
+                    listOf("genres", "20", "10", "search:blue train"),
                     listOf("albums", "0", "1", "tags:aljKy", "album_id:5")
                 ),
                 capturedRequests.map(::capturedCommand)
@@ -610,7 +618,9 @@ class LmsJsonRpcClientTest {
         val capturedCommands = mutableListOf<List<String>>()
         val client = HttpClient(MockEngine { request ->
             capturedCommands += capturedCommand(request)
-            respondJson("""{"id":1,"result":{"contributors_count":0,"albums_count":0,"tracks_count":0}}""")
+            respondJson(
+                """{"id":1,"result":{"count":0,"contributors_count":0,"albums_count":0,"tracks_count":0}}"""
+            )
         })
 
         try {
@@ -622,8 +632,12 @@ class LmsJsonRpcClientTest {
             )
 
             assertEquals(0, results.albums.totalCount)
+            assertEquals(0, results.genres.totalCount)
             assertEquals(
-                listOf(listOf("search", "0", "30", "term:artist", "extended:1")),
+                listOf(
+                    listOf("search", "0", "30", "term:artist", "extended:1"),
+                    listOf("genres", "0", "30", "search:artist")
+                ),
                 capturedCommands
             )
         } finally {
