@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyriamp — collapsed journey card mocks</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #101015;
+      color: #f7f4f4;
+      --muted: #aaa4ad;
+      --line: #39343d;
+      --accent: #e6b487;
+      --accent-strong: #f2c99e;
+      --screen: #19171c;
+      --panel: #242127;
+      --green: #8fc19b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      background: radial-gradient(ellipse at 50% 0, #44352d36, transparent 40%), #101015;
+    }
+    .page { max-width: 1260px; margin: auto; padding: 34px 28px 60px; }
+    .eyebrow { color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(29px, 4vw, 42px); letter-spacing: -.05em; }
+    .intro { max-width: 760px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .note { display: inline-flex; align-items: center; gap: 8px; margin-top: 15px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 9px; color: #c9c2c3; font-size: 10px; }
+    .note::before { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
+    .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 34px; align-items: start; }
+    .option { min-width: 0; }
+    .option-heading { display: flex; align-items: baseline; gap: 9px; margin-bottom: 5px; }
+    .option-heading span { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+    h2 { margin: 0; font-size: 17px; letter-spacing: -.03em; }
+    .description { min-height: 47px; margin: 0 0 12px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .phone { overflow: hidden; max-width: 380px; min-height: 405px; margin: auto; border: 1px solid #514951; border-radius: 28px; background: var(--screen); box-shadow: 0 22px 60px #0008, inset 0 0 0 4px #211e24; }
+    .status { display: flex; height: 39px; justify-content: space-between; align-items: end; padding: 0 21px 7px; font-size: 10px; font-weight: 700; }
+    .screen { padding: 0 17px 18px; }
+    .top { display: flex; height: 44px; align-items: center; justify-content: space-between; }
+    .screen-title { display: flex; align-items: center; gap: 8px; color: #e9e1e3; font-size: 12px; font-weight: 750; }
+    .back { color: var(--accent); font-size: 21px; line-height: 1; }
+    .room-pill { max-width: 150px; overflow: hidden; padding: 6px 9px; border: 1px solid #554944; border-radius: 999px; background: #282220; color: #f0dfd3; font-size: 8px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .room-pill::before { display: inline-block; width: 5px; height: 5px; margin: 0 5px 1px 0; border-radius: 50%; background: var(--green); content: ""; }
+    .art { width: min(100%, 170px); aspect-ratio: 1; margin: 4px auto 11px; border-radius: 15px; background: radial-gradient(ellipse at 68% 30%, #e8bf9a 0 9%, transparent 9.5%), radial-gradient(ellipse at 64% 38%, #b07768 0 21%, transparent 21.5%), linear-gradient(145deg, #d7a47a 0 25%, #945e5b 26% 48%, #423c4a 49% 70%, #222b35 100%); box-shadow: 0 14px 30px #0006; }
+    .metadata { text-align: center; }
+    .track-title { margin: 0; font-size: 17px; font-weight: 750; letter-spacing: -.04em; }
+    .track-artist { margin-top: 3px; color: #d0c4c6; font-size: 10px; }
+    .journey { margin-top: 13px; padding: 11px; border: 1px solid #3e3740; border-radius: 14px; background: var(--panel); }
+    .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .journey-title { color: #e8ddd7; font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .journey-name { overflow: hidden; margin-top: 4px; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .status-pill { padding: 4px 7px; border: 1px solid #46564a; border-radius: 999px; color: #afd0b5; font-size: 8px; font-weight: 750; }
+    .chevron { color: var(--accent); font-size: 17px; line-height: 1; }
+    .label { color: var(--muted); font-size: 7px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .current-value { margin-top: 3px; color: #c9c2c3; font-size: 10px; font-weight: 600; }
+    .prominent-layout { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.35fr); gap: 10px; align-items: center; margin-top: 12px; }
+    .current-block { padding: 8px 9px; border-left: 2px solid #68616a; }
+    .next-block { min-width: 0; padding: 10px; border: 1px solid #655044; border-radius: 11px; background: #2b2524; }
+    .next-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+    .next-value { overflow: hidden; color: var(--accent-strong); font-size: 16px; font-weight: 800; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
+    .progress { height: 3px; margin-top: 10px; overflow: hidden; border-radius: 99px; background: #4a444d; }
+    .progress span { display: block; width: 20%; height: 100%; background: var(--accent); }
+    .timeline-layout { position: relative; display: grid; gap: 12px; margin-top: 12px; padding-left: 23px; }
+    .timeline-layout::before { position: absolute; top: 10px; bottom: 13px; left: 6px; width: 1px; background: #5c5356; content: ""; }
+    .timeline-row { position: relative; }
+    .timeline-row::before { position: absolute; top: 3px; left: -21px; width: 8px; height: 8px; border: 1px solid #777078; border-radius: 50%; background: var(--panel); content: ""; }
+    .timeline-row.next::before { top: 4px; width: 10px; height: 10px; border: 0; background: var(--accent); box-shadow: 0 0 0 3px #e6b48722; }
+    .timeline-row.next .next-value { display: block; margin-top: 3px; font-size: 15px; }
+    .timeline-row.next .label { color: var(--accent); }
+    .timeline-hint { margin-top: 8px; color: #938b95; font-size: 8px; }
+    .split-layout { display: grid; grid-template-columns: .9fr 1.25fr; gap: 7px; margin-top: 12px; }
+    .split-cell { min-width: 0; padding: 10px 9px; border: 1px solid #403943; border-radius: 10px; background: #1d1b20; }
+    .split-cell.next { border-color: #655044; background: #2b2524; }
+    .split-cell .current-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .split-cell.next .label { color: var(--accent); }
+    .split-cell.next .next-value { display: block; margin-top: 4px; font-size: 15px; }
+    .split-cell.next .next-line { margin-top: 0; }
+    .split-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 9px; color: #938b95; font-size: 7px; }
+    .takeaway { margin: 11px 2px 0; color: #bbb4bc; font-size: 10px; line-height: 1.55; }
+    .takeaway strong { color: var(--accent-strong); }
+    .recommendation { max-width: 900px; margin: 31px auto 0; padding: 14px 16px; border: 1px solid #51443c; border-radius: 12px; background: #211d1e; color: #d8cfd1; font-size: 12px; line-height: 1.6; }
+    .recommendation strong { color: var(--accent-strong); }
+    @media (max-width: 900px) {
+      .options { grid-template-columns: 1fr; gap: 28px; }
+      .description { min-height: 0; }
+      .phone { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Lyriamp · Now Playing</div>
+    <h1>Make “next” unmistakable.</h1>
+    <p class="intro">Three collapsed journey-card directions using the same route state. Each keeps the current room visible, but gives the upcoming stop more visual weight so the two are not mistaken for equivalent destinations.</p>
+    <div class="note">Mock concepts only · no app code or behavior changed</div>
+
+    <div class="options">
+      <section class="option">
+        <div class="option-heading"><span>01</span><h2>Prominent next stop</h2></div>
+        <p class="description">Keep “now” quiet and give the next room the largest type and warm outline. Clear hierarchy with minimal added height.</p>
+        <div class="phone" aria-label="Now Playing with a journey card that emphasizes the next stop">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><div class="screen-title"><span class="back">‹</span>Now Playing</div><div class="room-pill">Living Room</div></div>
+            <div class="art"></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div></div>
+            <section class="journey">
+              <div class="journey-head"><div><div class="journey-title">Journey · On</div><div class="journey-name">The evening loop</div></div><span class="chevron">›</span></div>
+              <div class="prominent-layout">
+                <div class="current-block"><div class="label">Now playing</div><div class="current-value">Living Room</div></div>
+                <div class="next-block"><div class="label">Next stop</div><div class="next-line"><strong class="next-value">Kitchen</strong><span class="chevron">→</span></div></div>
+              </div>
+              <div class="progress"><span></span></div>
+            </section>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Reads as:</strong> “Living Room now; Kitchen next.” Best balance of clarity and compactness.</p>
+      </section>
+
+      <section class="option">
+        <div class="option-heading"><span>02</span><h2>Route timeline</h2></div>
+        <p class="description">A tiny two-stop timeline makes the sequence explicit. The brighter, larger next stop is also the visual endpoint.</p>
+        <div class="phone" aria-label="Now Playing with a two-step journey timeline">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><div class="screen-title"><span class="back">‹</span>Now Playing</div><div class="room-pill">Living Room</div></div>
+            <div class="art"></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div></div>
+            <section class="journey">
+              <div class="journey-head"><div><div class="journey-title">Journey · On</div><div class="journey-name">The evening loop · stop 1 of 5</div></div><span class="chevron">›</span></div>
+              <div class="timeline-layout">
+                <div class="timeline-row"><div class="label">Now playing</div><div class="current-value">Living Room</div></div>
+                <div class="timeline-row next"><div class="label">Next stop</div><strong class="next-value">Kitchen</strong></div>
+              </div>
+              <div class="timeline-hint">Tap to view the full route</div>
+            </section>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Reads as:</strong> a sequence, not two competing room labels. Strongest for first-time understanding; a little taller.</p>
+      </section>
+
+      <section class="option">
+        <div class="option-heading"><span>03</span><h2>Weighted split</h2></div>
+        <p class="description">Put both destinations side by side, with a larger, accented next panel. Compact, but long room names have less room.</p>
+        <div class="phone" aria-label="Now Playing with a side-by-side current and next journey summary">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><div class="screen-title"><span class="back">‹</span>Now Playing</div><div class="room-pill">Living Room</div></div>
+            <div class="art"></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div></div>
+            <section class="journey">
+              <div class="journey-head"><div><div class="journey-title">Journey · On</div><div class="journey-name">The evening loop</div></div><span class="chevron">›</span></div>
+              <div class="split-layout">
+                <div class="split-cell"><div class="label">Now</div><div class="current-value">Living Room</div></div>
+                <div class="split-cell next"><div class="label">Next stop</div><div class="next-line"><strong class="next-value">Kitchen</strong><span class="chevron">→</span></div></div>
+              </div>
+              <div class="split-foot"><span>Current</span><span>Upcoming destination&nbsp; · &nbsp;1 of 5</span></div>
+            </section>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Reads as:</strong> a compact comparison. The label and accent do the work, rather than a strong top-to-bottom hierarchy.</p>
+      </section>
+    </div>
+
+    <p class="recommendation"><strong>Recommendation:</strong> start with Option 01. It makes the next stop clearly dominant without turning the collapsed card into a second route sheet. Option 02 is the clearest alternative if the current/next sequence still feels ambiguous in use.</p>
+  </main>
+</body>
+</html>

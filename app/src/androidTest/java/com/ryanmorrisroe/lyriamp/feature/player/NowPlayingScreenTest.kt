@@ -2,6 +2,8 @@ package com.ryanmorrisroe.lyriamp.feature.player
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -47,6 +49,7 @@ import com.ryanmorrisroe.lyriamp.data.persistence.JourneyRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionUiState
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
+import com.ryanmorrisroe.lyriamp.feature.journey.JourneyNowPlayingCard
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyRoutesScreen
 import com.ryanmorrisroe.lyriamp.ui.theme.LyriampTheme
 import java.util.concurrent.CopyOnWriteArrayList
@@ -784,20 +787,38 @@ class NowPlayingScreenTest {
             }
 
             compose.onNodeWithTag("journey-now-playing-card").performScrollTo()
-            val subtitleBounds = compose.onNodeWithText(
-                "Morning route · Bedroom → Kitchen",
+            compose.onNodeWithText("Morning route · On", useUnmergedTree = true)
+                .assertIsDisplayed()
+            compose.onNodeWithText("Now playing", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Next stop", useUnmergedTree = true).assertIsDisplayed()
+            val currentStopBounds = compose.onNodeWithTag(
+                "journey-current-stop-value",
                 useUnmergedTree = true
-            ).fetchSemanticsNode().boundsInRoot
+            )
+                .fetchSemanticsNode().boundsInRoot
+            val nextStopBounds = compose.onNodeWithTag(
+                "journey-next-stop-value",
+                useUnmergedTree = true
+            )
+                .fetchSemanticsNode().boundsInRoot
             val controlsBounds = compose.onNodeWithTag(
                 "journey-compact-controls",
                 useUnmergedTree = true
             )
                 .fetchSemanticsNode().boundsInRoot
-            assertTrue(controlsBounds.top >= subtitleBounds.bottom)
+            assertTrue(nextStopBounds.height > currentStopBounds.height)
+            assertTrue(controlsBounds.top >= nextStopBounds.bottom)
             compose.onNodeWithTag("journey-expand").assertIsDisplayed()
             compose.onNodeWithText("Journey mode").assertDoesNotExist()
 
-            compose.onNodeWithTag("journey-now-playing-card").performClick()
+            compose.onNodeWithTag(
+                "journey-now-playing-card",
+                useUnmergedTree = true
+            ).performTouchInput {
+                val headerPoint = Offset(width * 0.08f, height * 0.1f)
+                down(headerPoint)
+                up()
+            }
             compose.onNodeWithText("Journey mode").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("journey-collapse").assertIsDisplayed()
             compose.onNodeWithText("Hide").assertDoesNotExist()
@@ -828,6 +849,275 @@ class NowPlayingScreenTest {
         }
     }
 
+    @Test
+    fun collapsedNextStopButtonAdvancesWithoutExpandingCard() {
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Kitchen", "Test", true, true)
+        )
+        val stops = listOf(
+            JourneyStop("living-room", JourneyDestination.Player("player-1")),
+            JourneyStop("kitchen", JourneyDestination.Player("player-2"))
+        )
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val preset = JourneyPreset("active", endpointKey, "Morning route", stops)
+        val run = ActiveJourneyRun(
+            endpointKey = endpointKey,
+            presetId = preset.id,
+            presetName = preset.name,
+            stops = stops,
+            currentStopIndex = 0,
+            isEnabled = true
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-1",
+                "Living Room",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(preset),
+            activeRun = run
+        )
+        try {
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.activeRun?.presetId == preset.id
+            }
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    JourneyNowPlayingCard(
+                        journeyCoordinator = fixture.coordinator,
+                        players = players,
+                        playerGroups = emptyList(),
+                        onOpenRoutes = {}
+                    )
+                }
+            }
+
+            compose.onNodeWithTag(
+                "journey-next-stop-button",
+                useUnmergedTree = true
+            ).assertIsEnabled().performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.activeRun?.currentStopIndex == 1 &&
+                    !fixture.coordinator.state.value.isBusy
+            }
+
+            compose.onNodeWithTag("journey-expand").assertIsDisplayed()
+            compose.onNodeWithText("Journey mode", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag(
+                "journey-next-stop-value",
+                useUnmergedTree = true
+            ).assertTextContains("Route complete")
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun offlinePlayerIsLabeledAndCannotBeSelectedFromJourneyCard() {
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", false, false),
+            LmsPlayer("player-2", "Bedroom", "Test", true, true),
+            LmsPlayer("player-3", "Kitchen", "Test", false, false)
+        )
+        val stops = listOf(
+            JourneyStop("living-room", JourneyDestination.Player("player-1")),
+            JourneyStop("bedroom", JourneyDestination.Player("player-2")),
+            JourneyStop("kitchen", JourneyDestination.Player("player-3"))
+        )
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val preset = JourneyPreset("active", endpointKey, "Morning route", stops)
+        val run = ActiveJourneyRun(
+            endpointKey = endpointKey,
+            presetId = preset.id,
+            presetName = preset.name,
+            stops = stops,
+            currentStopIndex = 1,
+            isEnabled = true
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-2",
+                "Bedroom",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(preset),
+            activeRun = run
+        )
+        try {
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.activeRun?.presetId == preset.id
+            }
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    JourneyNowPlayingCard(
+                        journeyCoordinator = fixture.coordinator,
+                        players = players,
+                        playerGroups = emptyList(),
+                        onOpenRoutes = {}
+                    )
+                }
+            }
+
+            compose.onNodeWithTag("journey-current-stop-value", useUnmergedTree = true)
+                .assertTextContains("Bedroom")
+            compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
+                .assertTextContains("Kitchen (offline)")
+            compose.onNodeWithTag("journey-compact-previous").assertIsNotEnabled()
+            compose.onNodeWithTag("journey-compact-next").assertIsNotEnabled()
+
+            compose.onNodeWithTag("journey-expand").performClick()
+            compose.onNodeWithTag("journey-stop-0", useUnmergedTree = true).assertIsNotEnabled()
+            compose.onNodeWithTag("journey-stop-2", useUnmergedTree = true).assertIsNotEnabled()
+            compose.onNodeWithText(
+                "1. Living Room (offline)",
+                useUnmergedTree = true
+            ).assertIsDisplayed()
+            compose.onNodeWithText(
+                "3. Kitchen (offline)",
+                useUnmergedTree = true
+            ).assertIsDisplayed()
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun partiallyOfflineSavedGroupIsLabeledAndRemainsSelectable() {
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Kitchen", "Test", true, true),
+            LmsPlayer("player-3", "Dining Room", "Test", false, false)
+        )
+        val group = SavedLmsPlayerGroup(
+            id = "kitchen-group",
+            endpointKey = endpointKey,
+            name = "Kitchen speakers",
+            playerIds = listOf("player-2", "player-3")
+        )
+        val stops = listOf(
+            JourneyStop("living-room", JourneyDestination.Player("player-1")),
+            JourneyStop("kitchen-group", JourneyDestination.SavedGroup(group.id))
+        )
+        val preset = JourneyPreset("active", endpointKey, "Morning route", stops)
+        val run = ActiveJourneyRun(
+            endpointKey = endpointKey,
+            presetId = preset.id,
+            presetName = preset.name,
+            stops = stops,
+            currentStopIndex = 0,
+            isEnabled = true
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-1",
+                "Living Room",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(preset),
+            activeRun = run,
+            playerGroups = listOf(group)
+        )
+        try {
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.activeRun?.presetId == preset.id
+            }
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    JourneyNowPlayingCard(
+                        journeyCoordinator = fixture.coordinator,
+                        players = players,
+                        playerGroups = listOf(group),
+                        onOpenRoutes = {}
+                    )
+                }
+            }
+
+            compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
+                .assertTextContains("Kitchen speakers (partially offline)")
+            compose.onNodeWithTag("journey-compact-next").assertIsEnabled()
+            compose.onNodeWithTag("journey-expand").performClick()
+            compose.onNodeWithTag("journey-stop-1", useUnmergedTree = true).assertIsEnabled()
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun savedGroupWithNoConnectedPlayersIsOfflineAndCannotBeSelected() {
+        val connection = LmsServerConnection("lms.local")
+        val endpointKey = connection.endpointKey()
+        val players = listOf(
+            LmsPlayer("player-1", "Living Room", "Test", true, true),
+            LmsPlayer("player-2", "Kitchen", "Test", false, false),
+            LmsPlayer("player-3", "Dining Room", "Test", false, false)
+        )
+        val group = SavedLmsPlayerGroup(
+            id = "kitchen-group",
+            endpointKey = endpointKey,
+            name = "Kitchen speakers",
+            playerIds = listOf("player-2", "player-3")
+        )
+        val stops = listOf(
+            JourneyStop("living-room", JourneyDestination.Player("player-1")),
+            JourneyStop("kitchen-group", JourneyDestination.SavedGroup(group.id))
+        )
+        val preset = JourneyPreset("active", endpointKey, "Morning route", stops)
+        val run = ActiveJourneyRun(
+            endpointKey = endpointKey,
+            presetId = preset.id,
+            presetName = preset.name,
+            stops = stops,
+            currentStopIndex = 0,
+            isEnabled = true
+        )
+        val fixture = journeyFixture(
+            activePlayer = LmsActivePlayer(
+                connection,
+                "player-1",
+                "Living Room",
+                selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+            ),
+            players = players,
+            presets = listOf(preset),
+            activeRun = run,
+            playerGroups = listOf(group)
+        )
+        try {
+            compose.waitUntil(5_000) {
+                fixture.coordinator.state.value.activeRun?.presetId == preset.id
+            }
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    JourneyNowPlayingCard(
+                        journeyCoordinator = fixture.coordinator,
+                        players = players,
+                        playerGroups = listOf(group),
+                        onOpenRoutes = {}
+                    )
+                }
+            }
+
+            compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
+                .assertTextContains("Kitchen speakers (offline)")
+            compose.onNodeWithTag("journey-compact-next").assertIsNotEnabled()
+            compose.onNodeWithTag("journey-expand").performClick()
+            compose.onNodeWithTag("journey-stop-1", useUnmergedTree = true).assertIsNotEnabled()
+        } finally {
+            fixture.close()
+        }
+    }
+
     private fun connectedViewModel(
         compose: ComposeContentTestRule,
         remote: FakePlayerRemoteGateway,
@@ -851,14 +1141,15 @@ class NowPlayingScreenTest {
         activePlayer: LmsActivePlayer,
         players: List<LmsPlayer>,
         presets: List<JourneyPreset>,
-        activeRun: ActiveJourneyRun? = null
+        activeRun: ActiveJourneyRun? = null,
+        playerGroups: List<SavedLmsPlayerGroup> = emptyList()
     ): JourneyTestFixture {
         val repository = MemoryJourneyRepository(JourneyEndpointState(presets, activeRun))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val activePlayerStore = LmsActivePlayerStore().apply { select(activePlayer) }
         val coordinator = JourneyCoordinator(
             journeyRepository = repository,
-            playerGroupRepository = EmptyPlayerGroupRepository,
+            playerGroupRepository = MemoryPlayerGroupRepository(playerGroups),
             playerDirectory = LmsPlayerDirectory { players },
             playbackTransferCoordinator = LmsPlaybackTransferCoordinator(FakePlayerRemoteGateway()),
             activePlayerStore = activePlayerStore,
@@ -910,9 +1201,11 @@ class NowPlayingScreenTest {
         }
     }
 
-    private object EmptyPlayerGroupRepository : PlayerGroupRepository {
+    private class MemoryPlayerGroupRepository(
+        private val groups: List<SavedLmsPlayerGroup>
+    ) : PlayerGroupRepository {
         override fun observeGroups(endpointKey: String): Flow<List<SavedLmsPlayerGroup>> =
-            flowOf(emptyList())
+            flowOf(groups.filter { it.endpointKey == endpointKey })
 
         override suspend fun saveGroup(
             endpointKey: String,
