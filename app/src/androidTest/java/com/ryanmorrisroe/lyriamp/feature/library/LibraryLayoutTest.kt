@@ -1,5 +1,6 @@
 package com.ryanmorrisroe.lyriamp.feature.library
 
+import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayer
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayerStore
 import com.ryanmorrisroe.lyriamp.data.lms.LmsConnectionGateway
@@ -66,7 +68,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import androidx.test.espresso.Espresso.pressBack
 
 class LibraryLayoutTest {
     @get:Rule
@@ -129,7 +130,7 @@ class LibraryLayoutTest {
 
         compose.onNodeWithTag("library-search-field").performClick()
         compose.onNodeWithTag("library-search-field").performTextInput("jazz")
-        pressBack()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Search Artist").fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithText("Search Genre").fetchSemanticsNodes().isNotEmpty()
