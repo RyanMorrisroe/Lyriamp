@@ -257,6 +257,11 @@ fun LibraryScreen(
         viewModel.selectTab(tab)
     }
 
+    fun openTabRoot(tab: LibraryTab) {
+        rememberVisiblePosition()
+        viewModel.openTabRoot(tab)
+    }
+
     LaunchedEffect(connectionState.activeConnection, connectionState.selectedPlayerId) {
         if (connectionState.activeConnection != null && connectionState.selectedPlayerId != null) {
             while (true) {
@@ -606,68 +611,12 @@ fun LibraryScreen(
                         }
                     },
                     onSeeAll = { sectionType ->
-                        when (sectionType) {
-                            com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType.RECENTLY_ADDED_ALBUMS -> {
-                                displayPreferencesViewModel.setSort(
-                                    LibraryViewType.ALBUMS,
-                                    LibrarySortPreference(
-                                        LmsLibrarySort.NEW,
-                                        LmsLibrarySortOrder.DESCENDING
-                                    )
-                                )
-                                switchTab(LibraryTab.ALBUMS)
-                            }
-                            com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType.MOST_PLAYED_ALBUMS -> {
-                                displayPreferencesViewModel.setSort(
-                                    LibraryViewType.ALBUMS,
-                                    LibrarySortPreference(
-                                        LmsLibrarySort.PLAY_COUNT,
-                                        LmsLibrarySortOrder.DESCENDING
-                                    )
-                                )
-                                switchTab(LibraryTab.ALBUMS)
-                            }
-                            com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType.RECENTLY_PLAYED_ALBUMS -> {
-                                displayPreferencesViewModel.setSort(
-                                    LibraryViewType.ALBUMS,
-                                    LibrarySortPreference(
-                                        LmsLibrarySort.RECENTLY_PLAYED,
-                                        LmsLibrarySortOrder.DESCENDING
-                                    )
-                                )
-                                switchTab(LibraryTab.ALBUMS)
-                            }
-                            com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType.RECENTLY_ADDED_ARTISTS -> {
-                                displayPreferencesViewModel.setSort(
-                                    LibraryViewType.ARTISTS,
-                                    LibrarySortPreference(
-                                        LmsLibrarySort.NEW,
-                                        LmsLibrarySortOrder.DESCENDING
-                                    )
-                                )
-                                switchTab(LibraryTab.ARTISTS)
-                            }
-                            com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType.MOST_PLAYED_ARTISTS -> {
-                                displayPreferencesViewModel.setSort(
-                                    LibraryViewType.ARTISTS,
-                                    LibrarySortPreference(
-                                        LmsLibrarySort.PLAY_COUNT,
-                                        LmsLibrarySortOrder.DESCENDING
-                                    )
-                                )
-                                switchTab(LibraryTab.ARTISTS)
-                            }
-                            com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType.RECENTLY_PLAYED_ARTISTS -> {
-                                displayPreferencesViewModel.setSort(
-                                    LibraryViewType.ARTISTS,
-                                    LibrarySortPreference(
-                                        LmsLibrarySort.RECENTLY_PLAYED,
-                                        LmsLibrarySortOrder.DESCENDING
-                                    )
-                                )
-                                switchTab(LibraryTab.ARTISTS)
-                            }
-                        }
+                        val target = homeSectionSeeAllTarget(sectionType)
+                        displayPreferencesViewModel.setSort(
+                            target.viewType,
+                            target.sortPreference
+                        )
+                        openTabRoot(target.tab)
                     },
                     onRetryShelf = homeViewModel?.let { vm ->
                         { type -> vm.retryShelf(type) }
@@ -1336,7 +1285,7 @@ private fun LibraryLayout.displayName(): String = when (this) {
 
 private fun LmsLibrarySort.displayName(): String = when (this) {
     LmsLibrarySort.ARTIST -> "Name"
-    LmsLibrarySort.NEW -> "Recently Added"
+    LmsLibrarySort.NEW -> "Date Added"
     LmsLibrarySort.PLAY_COUNT -> "Play Count"
     LmsLibrarySort.POPULAR -> "Popular"
     LmsLibrarySort.RECENTLY_PLAYED -> "Recently Played"

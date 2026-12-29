@@ -24,6 +24,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.isLmsArtworkId
 import com.ryanmorrisroe.lyriamp.data.lms.sortedForAlbumTracks
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionScrollAnchor
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionTabSnapshot
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionLocation
@@ -99,6 +100,34 @@ enum class LibraryTab(
     GENRES("Genres", LmsLibraryQuery.GENRES, LmsLibraryItemType.GENRE),
     SONGS("Songs", LmsLibraryQuery.TRACKS, LmsLibraryItemType.TRACK),
     PLAYLISTS("Playlists", LmsLibraryQuery.PLAYLISTS, null)
+}
+
+internal data class HomeSectionSeeAllTarget(
+    val tab: LibraryTab,
+    val viewType: LibraryViewType,
+    val sortPreference: LibrarySortPreference
+)
+
+internal fun homeSectionSeeAllTarget(type: HomeSectionType): HomeSectionSeeAllTarget {
+    val (tab, viewType, sort) = when (type) {
+        HomeSectionType.RECENTLY_ADDED_ALBUMS ->
+            Triple(LibraryTab.ALBUMS, LibraryViewType.ALBUMS, LmsLibrarySort.NEW)
+        HomeSectionType.MOST_PLAYED_ALBUMS ->
+            Triple(LibraryTab.ALBUMS, LibraryViewType.ALBUMS, LmsLibrarySort.PLAY_COUNT)
+        HomeSectionType.RECENTLY_PLAYED_ALBUMS ->
+            Triple(LibraryTab.ALBUMS, LibraryViewType.ALBUMS, LmsLibrarySort.RECENTLY_PLAYED)
+        HomeSectionType.RECENTLY_ADDED_ARTISTS ->
+            Triple(LibraryTab.ARTISTS, LibraryViewType.ARTISTS, LmsLibrarySort.NEW)
+        HomeSectionType.MOST_PLAYED_ARTISTS ->
+            Triple(LibraryTab.ARTISTS, LibraryViewType.ARTISTS, LmsLibrarySort.PLAY_COUNT)
+        HomeSectionType.RECENTLY_PLAYED_ARTISTS ->
+            Triple(LibraryTab.ARTISTS, LibraryViewType.ARTISTS, LmsLibrarySort.RECENTLY_PLAYED)
+    }
+    return HomeSectionSeeAllTarget(
+        tab = tab,
+        viewType = viewType,
+        sortPreference = LibrarySortPreference(sort, LmsLibrarySortOrder.DESCENDING)
+    )
 }
 
 data class LibraryTabState(
@@ -362,6 +391,21 @@ class LibraryViewModel(
     fun openCategory(category: LibraryCategory) {
         val tab = LibraryTab.entries.first { it.query == category.query }
         selectTab(tab)
+    }
+
+    fun openTabRoot(tab: LibraryTab) {
+        require(tab.query != null) { "A library category tab is required." }
+        rememberCurrentTab()
+        val locations = listOf(
+            LibraryLocation("Library"),
+            LibraryLocation(tab.title, tab.query)
+        )
+        mutableSearchText.value = ""
+        mutableSelectedTab.value = tab
+        mutableLocationStack.value = locations
+        mutableRestoredScrollAnchor.value = null
+        mutableTabs.update { it + (tab to LibraryTabState(locations)) }
+        mutableLastVisitedTab.value = tab
     }
 
     fun openPinnedLocation(locations: List<LibraryLocation>, tab: LibraryTab) {
