@@ -8,33 +8,27 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    viewModel: DisplayPreferencesViewModel,
     onBack: () -> Unit,
     onConnections: () -> Unit,
+    onLookAndFeel: () -> Unit = {},
     onCustomizeHome: () -> Unit = {},
     onJourneys: () -> Unit = {},
     onLogging: () -> Unit = {}
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -54,27 +48,11 @@ fun SettingsScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                "Display",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.titleMedium
+            ListItem(
+                modifier = Modifier.clickable(onClick = onLookAndFeel),
+                headlineContent = { Text("Look and Feel") },
+                supportingContent = { Text("Display, colors, and appearance") }
             )
-            listOf(
-                Appearance.SYSTEM to "Follow system",
-                Appearance.LIGHT to "Light",
-                Appearance.DARK to "Dark"
-            ).forEach { (appearance, title) ->
-                ListItem(
-                    modifier = Modifier.clickable { viewModel.setAppearance(appearance) },
-                    headlineContent = { Text(title) },
-                    leadingContent = {
-                        RadioButton(
-                            selected = state.preferences.appearance == appearance,
-                            onClick = null
-                        )
-                    }
-                )
-            }
             ListItem(
                 modifier = Modifier.clickable(onClick = onLogging),
                 headlineContent = { Text("Logging") },
@@ -82,10 +60,6 @@ fun SettingsScreen(
                     Text("Choose diagnostic detail and local log retention")
                 }
             )
-            state.error?.let {
-                Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = viewModel::retry) { Text("Retry reading settings") }
-            }
             ListItem(
                 modifier = Modifier.clickable(onClick = onCustomizeHome),
                 headlineContent = { Text("Customize Home") },

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyriamp - Look and Feel mock</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink:#202235; --muted:#70748a; --line:#e1e3ed;
+      --surface:#fff; --page:#f0f1f7; --primary:#5869a8;
+      --primary-dark:#424f89; --primary-pale:#edf0fb;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--page); font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+    .page { max-width:1420px; margin:auto; padding:38px 26px 62px; }
+    .eyebrow { color:#6978ad; font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
+    h1 { margin:8px 0; font-size:clamp(30px,4vw,44px); letter-spacing:-.045em; }
+    .intro { max-width:850px; margin:0; color:#686d84; line-height:1.55; }
+    .note { display:inline-flex; margin:15px 0 25px; padding:9px 12px; border:1px solid #d8dced; border-radius:999px; background:#fafbff; color:#68708a; font-size:12px; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(220px,1fr)); gap:20px; align-items:start; }
+    .panel h2 { margin:0 0 5px; font-size:17px; letter-spacing:-.02em; }
+    .description { min-height:42px; margin:0 0 12px; color:var(--muted); font-size:12px; line-height:1.45; }
+    .phone { position:relative; width:100%; max-width:330px; height:625px; margin:auto; overflow:hidden; border:1px solid #c5c9d8; border-radius:28px; background:var(--surface); box-shadow:0 17px 40px rgba(37,43,69,.13),inset 0 0 0 4px #f4f5f9; }
+    .status { height:38px; display:flex; align-items:end; justify-content:space-between; padding:0 19px 6px; font-size:10px; font-weight:800; }
+    .screen { height:535px; overflow:hidden; padding:5px 15px 0; }
+    .top { height:52px; display:flex; align-items:center; gap:9px; }
+    .back { border:0; background:transparent; color:var(--primary-dark); font-size:27px; line-height:1; }
+    .top h3 { margin:0; font-size:21px; letter-spacing:-.035em; }
+    .section-label { margin:17px 0 5px 12px; color:var(--primary-dark); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .row { min-height:67px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #eff0f5; padding:8px 10px; }
+    .row:last-child { border-bottom:0; }
+    .row-text { min-width:0; flex:1; }
+    .row-title { font-size:14px; font-weight:750; }
+    .row-detail { margin-top:4px; color:var(--muted); font-size:11px; line-height:1.35; }
+    .chevron { color:#7e8298; font-size:21px; }
+    .glyph { width:34px; height:34px; display:grid; flex:0 0 34px; place-items:center; border-radius:11px; background:var(--primary-pale); color:var(--primary-dark); font-size:17px; }
+    .choice { min-height:59px; display:flex; align-items:center; gap:11px; padding:8px 10px; border-bottom:1px solid #eff0f5; }
+    .radio { width:19px; height:19px; flex:0 0 19px; border:2px solid #8a8ea2; border-radius:50%; }
+    .radio.selected { display:grid; place-items:center; border-color:var(--primary); }
+    .radio.selected:after { width:9px; height:9px; border-radius:50%; background:var(--primary); content:""; }
+    .choice-text { flex:1; }
+    .choice-title { font-size:13px; font-weight:750; }
+    .choice-detail { margin-top:3px; color:var(--muted); font-size:10px; line-height:1.35; }
+    .preview { margin:15px 8px; overflow:hidden; border:1px solid #e3e5ee; border-radius:15px; }
+    .preview-head { padding:12px 13px 10px; background:#f7f8fc; }
+    .preview-head strong { display:block; font-size:12px; }
+    .preview-head span { display:block; margin-top:4px; color:var(--muted); font-size:10px; }
+    .swatches { display:flex; gap:0; height:44px; }
+    .swatches i { flex:1; }
+    .source-card { margin:10px 8px; padding:12px; border:1px solid #e3e5ee; border-radius:14px; }
+    .source-title { display:flex; align-items:center; gap:9px; font-size:12px; font-weight:750; }
+    .source-detail { margin:5px 0 0 28px; color:var(--muted); font-size:10px; line-height:1.4; }
+    .color-line { display:flex; align-items:center; gap:10px; margin:11px 8px; padding:11px; border:1px solid #e3e5ee; border-radius:13px; }
+    input[type="color"] { width:38px; height:34px; padding:2px; border:1px solid #d8dbea; border-radius:9px; background:white; }
+    .color-code { flex:1; color:#555a72; font:12px ui-monospace,SFMono-Regular,Consolas,monospace; }
+    .live-preview { display:flex; align-items:center; justify-content:space-between; margin:12px 8px; padding:13px; border-radius:13px; background:#edf0fb; color:#394879; }
+    .live-preview strong { font-size:12px; }
+    .live-preview span { font-size:11px; }
+    .mini-chip { padding:7px 10px; border-radius:999px; background:#5869a8; color:white; font-size:10px; font-weight:750; }
+    .gesture { position:absolute; right:0; bottom:0; left:0; height:50px; display:grid; place-items:center; background:linear-gradient(transparent,#fff 55%); }
+    .gesture i { width:90px; height:4px; border-radius:99px; background:#30313a; }
+    @media (max-width:1120px) { .grid { grid-template-columns:repeat(2,minmax(250px,1fr)); } }
+    @media (max-width:620px) { .page { padding:28px 15px 48px; } .grid { grid-template-columns:1fr; gap:28px; } .phone { max-width:360px; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Lyriamp · Settings exploration</div>
+    <h1>Look and Feel</h1>
+    <p class="intro">Move Display out of the Settings root, then keep appearance and color choices together under a dedicated submenu. The color source follows Android’s active wallpaper palette or creates a coordinated Material palette from a custom seed.</p>
+    <div class="note">Concept mock · AMOLED is a dark, pure-black display option · custom seed preview uses a Material palette</div>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>01 · Settings</h2>
+        <p class="description">Look and Feel becomes the single entry point for appearance preferences.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><h3>Settings</h3></div>
+            <div class="row"><div class="glyph">◐</div><div class="row-text"><div class="row-title">Look and Feel</div><div class="row-detail">Display, colors, and appearance</div></div><span class="chevron">›</span></div>
+            <div class="row"><div class="glyph">⌁</div><div class="row-text"><div class="row-title">Logging</div><div class="row-detail">Diagnostic detail and retention</div></div><span class="chevron">›</span></div>
+            <div class="row"><div class="glyph">⌂</div><div class="row-text"><div class="row-title">Customize Home</div><div class="row-detail">Pins, sections, and layout</div></div><span class="chevron">›</span></div>
+            <div class="row"><div class="glyph">↗</div><div class="row-text"><div class="row-title">Journeys</div><div class="row-detail">Create and edit room routes</div></div><span class="chevron">›</span></div>
+            <div class="row"><div class="glyph">♫</div><div class="row-text"><div class="row-title">Connections</div><div class="row-detail">Manage servers</div></div><span class="chevron">›</span></div>
+          </div>
+          <div class="gesture"><i></i></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>02 · Look and Feel</h2>
+        <p class="description">Separate Display and Colors pages leave room for future appearance controls.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><span class="back">‹</span><h3>Look and Feel</h3></div>
+            <div class="preview">
+              <div class="preview-head"><strong>Current appearance</strong><span>Follow system · Android wallpaper colors</span></div>
+              <div class="swatches"><i style="background:#edf0fb"></i><i style="background:#c9d2fa"></i><i style="background:#5869a8"></i><i style="background:#394879"></i></div>
+            </div>
+            <div class="section-label">Appearance</div>
+            <div class="row"><div class="glyph">◐</div><div class="row-text"><div class="row-title">Display</div><div class="row-detail">Light, dark, AMOLED, or follow system</div></div><span class="chevron">›</span></div>
+            <div class="row"><div class="glyph">✦</div><div class="row-text"><div class="row-title">Colors</div><div class="row-detail">Android wallpaper colors or your own</div></div><span class="chevron">›</span></div>
+          </div>
+          <div class="gesture"><i></i></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>03 · Display</h2>
+        <p class="description">AMOLED explicitly selects dark mode and pure-black surfaces; system mode remains the default.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><span class="back">‹</span><h3>Display</h3></div>
+            <div class="section-label">Theme</div>
+            <div class="choice"><span class="radio selected"></span><div class="choice-text"><div class="choice-title">Follow system</div><div class="choice-detail">Match your device’s light or dark setting</div></div></div>
+            <div class="choice"><span class="radio"></span><div class="choice-text"><div class="choice-title">Light</div></div></div>
+            <div class="choice"><span class="radio"></span><div class="choice-text"><div class="choice-title">Dark</div></div></div>
+            <div class="choice"><span class="radio"></span><div class="choice-text"><div class="choice-title">AMOLED</div><div class="choice-detail">Dark theme with pure-black backgrounds</div></div></div>
+            <div class="preview">
+              <div class="preview-head"><strong>AMOLED preview</strong><span>Black surfaces with readable text and accents</span></div>
+              <div style="padding:18px;background:#000;color:#f5f5fa"><div style="font-size:12px;font-weight:700">Now Playing</div><div style="margin-top:8px;color:#b9c4ff;font-size:11px">Night Drive · Selected accent</div></div>
+            </div>
+          </div>
+          <div class="gesture"><i></i></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>04 · Colors</h2>
+        <p class="description">Use the current Android palette, or choose a seed color that generates coordinated Material roles.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><span class="back">‹</span><h3>Colors</h3></div>
+            <div class="section-label">Color source</div>
+            <div class="source-card">
+              <div class="source-title"><span class="radio selected"></span>Android wallpaper colors</div>
+              <div class="source-detail">Use the active Material palette from your wallpaper settings.</div>
+            </div>
+            <div class="source-card">
+              <div class="source-title"><span class="radio"></span>Custom color</div>
+              <div class="source-detail">Generate light and dark Material palettes from one color.</div>
+            </div>
+            <div class="section-label">Custom seed preview</div>
+            <div class="color-line"><input type="color" value="#5869a8" aria-label="Choose a custom seed color"><span class="color-code">#5869A8</span><span class="chevron">›</span></div>
+            <div class="live-preview"><div><strong>Material preview</strong><br><span>Text keeps accessible contrast</span></div><span class="mini-chip">Accent</span></div>
+            <div class="swatches" style="height:34px;margin:12px 8px;border-radius:9px;overflow:hidden"><i style="background:#f0efff"></i><i style="background:#d9d8ff"></i><i style="background:#5869a8"></i><i style="background:#414b8b"></i><i style="background:#27275e"></i></div>
+          </div>
+          <div class="gesture"><i></i></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

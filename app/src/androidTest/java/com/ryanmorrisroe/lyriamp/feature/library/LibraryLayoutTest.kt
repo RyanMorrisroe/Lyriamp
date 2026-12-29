@@ -48,6 +48,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
+import com.ryanmorrisroe.lyriamp.data.persistence.ColorSchemeSource
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferences
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.LibraryLayout
@@ -346,21 +347,20 @@ class LibraryLayoutTest {
     }
 
     @Test
-    fun settingsOfferAppearanceAndConnections() {
-        val preferences = FakeDisplayPreferences()
-        val display = DisplayPreferencesViewModel(preferences)
+    fun settingsOfferLookAndFeelAndConnections() {
+        var lookAndFeelOpened = false
         var connectionsOpened = false
         compose.setContent {
             LyriampTheme(dynamicColor = false) {
-                SettingsScreen(display, onBack = {}, onConnections = { connectionsOpened = true })
+                SettingsScreen(
+                    onBack = {},
+                    onConnections = { connectionsOpened = true },
+                    onLookAndFeel = { lookAndFeelOpened = true }
+                )
             }
         }
-        compose.onNodeWithText("Dark").performClick()
-        compose.runOnIdle { assertEquals(Appearance.DARK, preferences.observe().value.appearance) }
-        compose.onNodeWithText("Light").performClick()
-        compose.runOnIdle { assertEquals(Appearance.LIGHT, preferences.observe().value.appearance) }
-        compose.onNodeWithText("Follow system").performClick()
-        compose.runOnIdle { assertEquals(Appearance.SYSTEM, preferences.observe().value.appearance) }
+        compose.onNodeWithText("Look and Feel").performClick()
+        compose.runOnIdle { assertTrue(lookAndFeelOpened) }
         compose.onNodeWithText("Connections").performClick()
         compose.runOnIdle { assertTrue(connectionsOpened) }
     }
@@ -566,6 +566,15 @@ class LibraryLayoutTest {
         override suspend fun setAppearance(appearance: Appearance) {
             value.update { it.copy(appearance = appearance) }
         }
+
+        override suspend fun setColorSchemeSource(source: ColorSchemeSource) {
+            value.update { it.copy(colorSchemeSource = source) }
+        }
+
+        override suspend fun setCustomSeedColor(color: Int) {
+            value.update { it.copy(customSeedColor = color) }
+        }
+
         override suspend fun setLayout(type: LibraryViewType, layout: LibraryLayout) {
             value.update { it.copy(layouts = it.layouts + (type to layout)) }
         }

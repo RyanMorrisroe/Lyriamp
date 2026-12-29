@@ -55,8 +55,11 @@ import com.ryanmorrisroe.lyriamp.feature.library.libraryLocationKey
 import com.ryanmorrisroe.lyriamp.feature.player.NowPlayingScreen
 import com.ryanmorrisroe.lyriamp.feature.player.PlayerQueueScreen
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyRoutesScreen
+import com.ryanmorrisroe.lyriamp.feature.settings.ColorSettingsScreen
+import com.ryanmorrisroe.lyriamp.feature.settings.DisplaySettingsScreen
 import com.ryanmorrisroe.lyriamp.feature.settings.DisplayPreferencesViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.HomeCustomizationScreen
+import com.ryanmorrisroe.lyriamp.feature.settings.LookAndFeelScreen
 import com.ryanmorrisroe.lyriamp.feature.settings.LoggingSettingsScreen
 import com.ryanmorrisroe.lyriamp.feature.settings.LoggingSettingsViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.SettingsScreen
@@ -355,12 +358,32 @@ fun LyriampAppNavigation(
         }
         composable(SETTINGS_ROUTE) {
             SettingsScreen(
-                viewModel = displayPreferencesViewModel,
                 onBack = { navController.popBackStack() },
                 onConnections = { navController.navigate(CONNECTIONS_ROUTE) },
+                onLookAndFeel = { navController.navigate(LOOK_AND_FEEL_ROUTE) },
                 onLogging = { navController.navigate(LOGGING_SETTINGS_ROUTE) },
                 onCustomizeHome = { navController.navigate(HOME_CUSTOMIZATION_ROUTE) },
                 onJourneys = { navController.navigate(JOURNEY_SETTINGS_ROUTE) }
+            )
+        }
+        composable(LOOK_AND_FEEL_ROUTE) {
+            LookAndFeelScreen(
+                viewModel = displayPreferencesViewModel,
+                onBack = { navController.popBackStack() },
+                onDisplay = { navController.navigate(DISPLAY_SETTINGS_ROUTE) },
+                onColors = { navController.navigate(COLOR_SETTINGS_ROUTE) }
+            )
+        }
+        composable(DISPLAY_SETTINGS_ROUTE) {
+            DisplaySettingsScreen(
+                viewModel = displayPreferencesViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(COLOR_SETTINGS_ROUTE) {
+            ColorSettingsScreen(
+                viewModel = displayPreferencesViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(LOGGING_SETTINGS_ROUTE) {
@@ -451,6 +474,9 @@ private const val QUEUE_PICKER_ROUTE = "library?queuePicker=true"
 private const val NOW_PLAYING_ROUTE = "now-playing"
 private const val PLAYER_QUEUE_ROUTE = "player-queue"
 private const val SETTINGS_ROUTE = "settings"
+private const val LOOK_AND_FEEL_ROUTE = "settings/look-and-feel"
+private const val DISPLAY_SETTINGS_ROUTE = "settings/look-and-feel/display"
+private const val COLOR_SETTINGS_ROUTE = "settings/look-and-feel/colors"
 private const val LOGGING_SETTINGS_ROUTE = "settings/logging"
 private const val HOME_CUSTOMIZATION_ROUTE = "settings/home"
 private const val JOURNEY_SETTINGS_ROUTE = "settings/journeys"

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ryanmorrisroe.lyriamp.data.lms.LmsLibrarySort
@@ -14,7 +15,11 @@ import kotlinx.coroutines.flow.map
 val Context.displayPreferencesDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "display_preferences")
 
-enum class Appearance { SYSTEM, LIGHT, DARK }
+enum class Appearance { SYSTEM, LIGHT, DARK, AMOLED }
+
+enum class ColorSchemeSource { SYSTEM, CUSTOM }
+
+val DEFAULT_CUSTOM_SEED_COLOR = 0xFF5869A8.toInt()
 
 enum class LibraryLayout { COVER_WALL, COMPACT, COMFORTABLE }
 
@@ -34,6 +39,8 @@ data class LibrarySortPreference(
 
 data class DisplayPreferences(
     val appearance: Appearance = Appearance.SYSTEM,
+    val colorSchemeSource: ColorSchemeSource = ColorSchemeSource.SYSTEM,
+    val customSeedColor: Int = DEFAULT_CUSTOM_SEED_COLOR,
     val layouts: Map<LibraryViewType, LibraryLayout> = emptyMap(),
     val sorts: Map<LibraryViewType, LibrarySortPreference> = emptyMap()
 ) {
@@ -54,6 +61,8 @@ data class DisplayPreferences(
 interface DisplayPreferencesRepository {
     fun observe(): Flow<DisplayPreferences>
     suspend fun setAppearance(appearance: Appearance)
+    suspend fun setColorSchemeSource(source: ColorSchemeSource)
+    suspend fun setCustomSeedColor(color: Int)
     suspend fun setLayout(type: LibraryViewType, layout: LibraryLayout)
     suspend fun setSort(type: LibraryViewType, preference: LibrarySortPreference)
 }
@@ -64,6 +73,10 @@ class DataStoreDisplayPreferencesRepository(
     override fun observe(): Flow<DisplayPreferences> = dataStore.data.map { preferences ->
         DisplayPreferences(
             appearance = preferences[APPEARANCE]?.let(Appearance::valueOf) ?: Appearance.SYSTEM,
+            colorSchemeSource = preferences[COLOR_SCHEME_SOURCE]
+                ?.let(ColorSchemeSource::valueOf)
+                ?: ColorSchemeSource.SYSTEM,
+            customSeedColor = preferences[CUSTOM_SEED_COLOR] ?: DEFAULT_CUSTOM_SEED_COLOR,
             layouts = LibraryViewType.entries.mapNotNull { type ->
                 preferences[layoutKey(type)]?.let { value ->
                     val layout = LibraryLayout.valueOf(value)
@@ -87,6 +100,15 @@ class DataStoreDisplayPreferencesRepository(
         dataStore.edit { it[APPEARANCE] = appearance.name }
     }
 
+    override suspend fun setColorSchemeSource(source: ColorSchemeSource) {
+        dataStore.edit { it[COLOR_SCHEME_SOURCE] = source.name }
+    }
+
+    override suspend fun setCustomSeedColor(color: Int) {
+        val opaqueColor = 0xFF000000.toInt() or (color and 0x00FFFFFF)
+        dataStore.edit { it[CUSTOM_SEED_COLOR] = opaqueColor }
+    }
+
     override suspend fun setLayout(type: LibraryViewType, layout: LibraryLayout) {
         require(layout != LibraryLayout.COVER_WALL || type.allowsCoverWall)
         dataStore.edit { it[layoutKey(type)] = layout.name }
@@ -105,6 +127,8 @@ class DataStoreDisplayPreferencesRepository(
 
     private companion object {
         val APPEARANCE = stringPreferencesKey("appearance")
+        val COLOR_SCHEME_SOURCE = stringPreferencesKey("color_scheme_source")
+        val CUSTOM_SEED_COLOR = intPreferencesKey("custom_seed_color")
         fun layoutKey(type: LibraryViewType) = stringPreferencesKey("layout_${type.name.lowercase()}")
         fun sortKey(type: LibraryViewType) = stringPreferencesKey("sort_${type.name.lowercase()}")
         fun sortOrderKey(type: LibraryViewType) = stringPreferencesKey("sort_order_${type.name.lowercase()}")

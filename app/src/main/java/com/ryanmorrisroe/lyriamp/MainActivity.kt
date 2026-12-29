@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 Appearance.SYSTEM -> isSystemInDarkTheme()
                 Appearance.LIGHT -> false
                 Appearance.DARK -> true
+                Appearance.AMOLED -> true
             }
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -123,7 +124,12 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
-            LyriampTheme(darkTheme = darkTheme) {
+            LyriampTheme(
+                darkTheme = darkTheme,
+                colorSchemeSource = displayState.preferences.colorSchemeSource,
+                customSeedColor = displayState.preferences.customSeedColor,
+                amoled = displayState.preferences.appearance == Appearance.AMOLED
+            ) {
                 val player by mediaController.collectAsStateWithLifecycle()
                 LyriampAppNavigation(
                     connectionViewModel = connectionViewModel,

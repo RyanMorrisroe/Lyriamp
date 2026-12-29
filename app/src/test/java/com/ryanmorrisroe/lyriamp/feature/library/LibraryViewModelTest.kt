@@ -20,6 +20,7 @@ import com.ryanmorrisroe.lyriamp.data.persistence.LibraryViewType
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionScrollAnchor
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
+import com.ryanmorrisroe.lyriamp.data.persistence.ColorSchemeSource
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferences
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType
@@ -1146,6 +1147,14 @@ class LibraryViewModelTest {
 
         override suspend fun setAppearance(appearance: Appearance) {
             value.update { it.copy(appearance = appearance) }
+        }
+
+        override suspend fun setColorSchemeSource(source: ColorSchemeSource) {
+            value.update { it.copy(colorSchemeSource = source) }
+        }
+
+        override suspend fun setCustomSeedColor(color: Int) {
+            value.update { it.copy(customSeedColor = color) }
         }
 
         override suspend fun setLayout(type: LibraryViewType, layout: LibraryLayout) {
