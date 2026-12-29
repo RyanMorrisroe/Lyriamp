@@ -31,6 +31,8 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerProfile
+import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
 import com.ryanmorrisroe.lyriamp.ui.theme.LyriampTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -342,6 +344,7 @@ class PlayerSelectionScreenTest {
             LmsPlayerDirectory { players },
             remote,
             LmsActivePlayerStore(),
+            savedServerRepository = if (serverName == null) null else FakeSavedServerRepository(),
             playerGroupRepository = playerGroupRepository
         ).also {
             serverName?.let(it::onServerNameChanged)
@@ -349,6 +352,38 @@ class PlayerSelectionScreenTest {
             it.testConnection()
             compose.waitUntil(5_000) { it.uiState.value.activeConnection != null }
             compose.waitUntil(5_000) { it.uiState.value.playerStatusesById.size == players.size }
+        }
+    }
+
+    private class FakeSavedServerRepository : SavedServerRepository {
+        private val profiles = MutableStateFlow<List<SavedServerProfile>>(emptyList())
+
+        override fun observeServers(): Flow<List<SavedServerProfile>> = profiles
+
+        override suspend fun save(
+            connection: LmsServerConnection,
+            name: String?
+        ): SavedServerProfile {
+            return SavedServerProfile(
+                id = "server-1",
+                host = connection.host,
+                port = connection.port,
+                useHttps = connection.useHttps,
+                hasCredentials = connection.username != null || connection.password != null,
+                name = name
+            ).also { profiles.value = listOf(it) }
+        }
+
+        override suspend fun update(
+            id: String,
+            connection: LmsServerConnection,
+            name: String?
+        ): SavedServerProfile? = null
+
+        override suspend fun getConnection(id: String): LmsServerConnection? = null
+
+        override suspend fun remove(id: String) {
+            profiles.value = profiles.value.filterNot { it.id == id }
         }
     }
 
