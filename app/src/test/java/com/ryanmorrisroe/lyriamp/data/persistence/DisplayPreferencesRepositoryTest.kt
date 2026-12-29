@@ -21,6 +21,34 @@ import org.junit.Test
 
 class DisplayPreferencesRepositoryTest {
     @Test
+    fun persistsAmoledAndColorPreferencesAndStoresAnOpaqueSeed() = runTest {
+        val directory = Files.createTempDirectory("lyriamp-display-colors").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = DataStoreFactory.create(
+                storage = OkioStorage(
+                    fileSystem = FileSystem.SYSTEM,
+                    serializer = PreferencesSerializer,
+                    producePath = { directory.resolve("display.preferences_pb").absolutePath.toPath() }
+                ),
+                scope = scope
+            )
+            val repository = DataStoreDisplayPreferencesRepository(store)
+            repository.setAppearance(Appearance.AMOLED)
+            repository.setColorSchemeSource(ColorSchemeSource.CUSTOM)
+            repository.setCustomSeedColor(0x00123456)
+
+            val restored = DataStoreDisplayPreferencesRepository(store).observe().first()
+            assertEquals(Appearance.AMOLED, restored.appearance)
+            assertEquals(ColorSchemeSource.CUSTOM, restored.colorSchemeSource)
+            assertEquals(0xFF123456.toInt(), restored.customSeedColor)
+        } finally {
+            scope.cancel()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun persistsIndependentLayoutsAndAppearance() = runTest {
         val directory = Files.createTempDirectory("lyriamp-display").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

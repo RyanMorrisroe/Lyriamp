@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
+import com.ryanmorrisroe.lyriamp.data.persistence.ColorSchemeSource
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferences
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.LibraryLayout
@@ -49,6 +50,14 @@ class DisplayPreferencesViewModel(
 
     fun setAppearance(appearance: Appearance) = save {
         repository.setAppearance(appearance)
+    }
+
+    fun setColorSchemeSource(source: ColorSchemeSource) = save {
+        repository.setColorSchemeSource(source)
+    }
+
+    fun setCustomSeedColor(color: Int) = save {
+        repository.setCustomSeedColor(color)
     }
 
     fun setLayout(type: LibraryViewType, layout: LibraryLayout) = save {
