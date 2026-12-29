@@ -22,6 +22,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferences
 import com.ryanmorrisroe.lyriamp.data.persistence.DisplayPreferencesRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.HomeSectionType
 import com.ryanmorrisroe.lyriamp.data.persistence.LibraryLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,6 +45,47 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModelTest {
+    @Test
+    fun homeSeeAllTargetsUseEachSectionSortDescending() {
+        val expected = mapOf(
+            HomeSectionType.RECENTLY_ADDED_ALBUMS to HomeSectionSeeAllTarget(
+                LibraryTab.ALBUMS,
+                LibraryViewType.ALBUMS,
+                LibrarySortPreference(LmsLibrarySort.NEW, LmsLibrarySortOrder.DESCENDING)
+            ),
+            HomeSectionType.MOST_PLAYED_ALBUMS to HomeSectionSeeAllTarget(
+                LibraryTab.ALBUMS,
+                LibraryViewType.ALBUMS,
+                LibrarySortPreference(LmsLibrarySort.PLAY_COUNT, LmsLibrarySortOrder.DESCENDING)
+            ),
+            HomeSectionType.RECENTLY_PLAYED_ALBUMS to HomeSectionSeeAllTarget(
+                LibraryTab.ALBUMS,
+                LibraryViewType.ALBUMS,
+                LibrarySortPreference(LmsLibrarySort.RECENTLY_PLAYED, LmsLibrarySortOrder.DESCENDING)
+            ),
+            HomeSectionType.RECENTLY_ADDED_ARTISTS to HomeSectionSeeAllTarget(
+                LibraryTab.ARTISTS,
+                LibraryViewType.ARTISTS,
+                LibrarySortPreference(LmsLibrarySort.NEW, LmsLibrarySortOrder.DESCENDING)
+            ),
+            HomeSectionType.MOST_PLAYED_ARTISTS to HomeSectionSeeAllTarget(
+                LibraryTab.ARTISTS,
+                LibraryViewType.ARTISTS,
+                LibrarySortPreference(LmsLibrarySort.PLAY_COUNT, LmsLibrarySortOrder.DESCENDING)
+            ),
+            HomeSectionType.RECENTLY_PLAYED_ARTISTS to HomeSectionSeeAllTarget(
+                LibraryTab.ARTISTS,
+                LibraryViewType.ARTISTS,
+                LibrarySortPreference(LmsLibrarySort.RECENTLY_PLAYED, LmsLibrarySortOrder.DESCENDING)
+            )
+        )
+
+        assertEquals(
+            expected,
+            HomeSectionType.entries.associateWith(::homeSectionSeeAllTarget)
+        )
+    }
+
     @Test
     fun libraryItemKeysAreUniqueWhenLmsReturnsDuplicateIds() {
         val artist = LmsLibraryItem("8115", LmsLibraryItemType.ARTIST, "Artist")
@@ -94,6 +136,42 @@ class LibraryViewModelTest {
             advanceUntilIdle()
             assertEquals(songLocations, restored.uiState.value.locationStack)
             assertEquals(songAnchor, restored.uiState.value.scrollAnchor)
+        }
+    }
+
+    @Test
+    fun openingHomeSeeAllResetsSavedTabToTheFullCategoryRoot() {
+        runLibraryViewModelTest {
+            val viewModel = LibraryViewModel(FakeLibraryGateway(), LmsActivePlayerStore())
+            viewModel.selectTab(LibraryTab.ALBUMS)
+            viewModel.openItem(LmsLibraryItem("album-1", LmsLibraryItemType.ALBUM, "Album"))
+            advanceUntilIdle()
+            assertEquals(LmsLibraryQuery.TRACKS, viewModel.uiState.value.location.query)
+
+            viewModel.updateScrollAnchor(
+                LastSessionScrollAnchor(
+                    libraryLocationKey(viewModel.uiState.value.locationStack),
+                    "",
+                    "track-9",
+                    9,
+                    0
+                )
+            )
+            viewModel.selectTab(LibraryTab.HOME)
+            viewModel.openTabRoot(LibraryTab.ALBUMS)
+            advanceUntilIdle()
+
+            val expectedRoot = listOf(
+                LibraryLocation("Library"),
+                LibraryLocation("Albums", LmsLibraryQuery.ALBUMS)
+            )
+            assertEquals(LibraryTab.ALBUMS, viewModel.uiState.value.selectedTab)
+            assertEquals(expectedRoot, viewModel.uiState.value.locationStack)
+            assertEquals(null, viewModel.uiState.value.scrollAnchor)
+
+            viewModel.selectTab(LibraryTab.HOME)
+            viewModel.selectTab(LibraryTab.ALBUMS)
+            assertEquals(expectedRoot, viewModel.uiState.value.locationStack)
         }
     }
 
@@ -578,6 +656,60 @@ class LibraryViewModelTest {
         assertEquals(2, page.nextKey)
         assertEquals(3, gateway.requestedOffset)
         assertEquals(LmsLibrarySort.NEW, gateway.requestedSort)
+    }
+
+    @Test
+    fun descendingAlbumAndArtistCategoriesCanPageThroughEveryResult() = runTest {
+        val totalCount = 237
+        val cases = listOf(
+            Triple(LmsLibraryQuery.ALBUMS, LmsLibraryItemType.ALBUM, LmsLibrarySort.NEW),
+            Triple(LmsLibraryQuery.ALBUMS, LmsLibraryItemType.ALBUM, LmsLibrarySort.PLAY_COUNT),
+            Triple(LmsLibraryQuery.ALBUMS, LmsLibraryItemType.ALBUM, LmsLibrarySort.RECENTLY_PLAYED),
+            Triple(LmsLibraryQuery.ARTISTS, LmsLibraryItemType.ARTIST, LmsLibrarySort.NEW),
+            Triple(LmsLibraryQuery.ARTISTS, LmsLibraryItemType.ARTIST, LmsLibrarySort.PLAY_COUNT),
+            Triple(LmsLibraryQuery.ARTISTS, LmsLibraryItemType.ARTIST, LmsLibrarySort.RECENTLY_PLAYED)
+        )
+
+        cases.forEach { (query, itemType, sort) ->
+            val offsets = mutableListOf<Int>()
+            val gateway = FakeLibraryGateway().apply {
+                pageHandler = { offset, limit ->
+                    offsets += offset
+                    val end = (offset + limit).coerceAtMost(totalCount)
+                    LmsLibraryPage(
+                        items = (offset until end).map { index ->
+                            LmsLibraryItem("$query-$index", itemType, "$query-$index")
+                        },
+                        offset = offset,
+                        totalCount = totalCount
+                    )
+                }
+            }
+            val source = LmsLibraryPagingSource(
+                gateway,
+                activePlayer(),
+                query,
+                LmsLibraryFilter(),
+                LibrarySortPreference(sort, LmsLibrarySortOrder.DESCENDING)
+            )
+            val loadedIds = mutableListOf<String>()
+            var params: PagingSource.LoadParams<Int> =
+                PagingSource.LoadParams.Refresh(null, 100, false)
+
+            while (true) {
+                val result = source.load(params)
+                assertTrue(result is PagingSource.LoadResult.Page)
+                val page = result as PagingSource.LoadResult.Page
+                loadedIds += page.data.map { it.id }
+                val nextKey = page.nextKey ?: break
+                params = PagingSource.LoadParams.Append(nextKey, 100, false)
+            }
+
+            assertEquals(totalCount, loadedIds.size)
+            assertEquals((0 until totalCount).map { "$query-$it" }, loadedIds)
+            assertEquals(listOf(0, 100, 200), offsets)
+            assertEquals(sort, gateway.requestedSort)
+        }
     }
 
     @Test

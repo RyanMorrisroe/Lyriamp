@@ -248,6 +248,32 @@ class LmsJsonRpcClientTest {
     }
 
     @Test
+    fun requestsDateAddedAlbumSortForNewMusic() = runBlocking {
+        var capturedRequest: HttpRequestData? = null
+        val client = HttpClient(MockEngine { request ->
+            capturedRequest = request
+            respondJson("""{"id":1,"result":{"count":0,"albums_loop":[]}}""")
+        })
+
+        try {
+            LmsJsonRpcClient(client).getPage(
+                connection = LmsServerConnection("lms.local"),
+                query = LmsLibraryQuery.ALBUMS,
+                offset = 0,
+                limit = 30,
+                sort = LmsLibrarySort.NEW
+            )
+
+            assertEquals(
+                listOf("albums", "0", "30", "tags:aljKy", "sort:new"),
+                capturedCommand(capturedRequest)
+            )
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun requestsAlbumArtistPortraitsForArtistPages() = runBlocking {
         var capturedRequest: HttpRequestData? = null
         val client = HttpClient(MockEngine { request ->
