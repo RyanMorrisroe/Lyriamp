@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private val mediaController = MutableStateFlow<MediaController?>(null)
+    private var shouldRecheckConnectionOnStart = false
 
     private val connectionViewModel: ConnectionViewModel by viewModels {
         val app = application as LyriampApplication
@@ -76,6 +77,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (shouldRecheckConnectionOnStart) {
+            shouldRecheckConnectionOnStart = false
+            connectionViewModel.recheckActiveConnectionAfterForeground()
+        }
         val token = SessionToken(
             this,
             ComponentName(this, LmsRemotePlaybackService::class.java)
@@ -101,6 +106,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (!isChangingConfigurations) shouldRecheckConnectionOnStart = true
         mediaController.value = null
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null

@@ -27,14 +27,21 @@ import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerProfile
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -264,6 +271,123 @@ class ConnectionViewModelTest {
 
             assertTrue(viewModel.uiState.value.savedServers.isEmpty())
             assertNull(viewModel.uiState.value.serverProfileId)
+        }
+    }
+
+    @Test
+    fun initialHandshakeTimeoutIncludesPlayerLookupAndShowsOfflineRecovery() {
+        runViewModelTest {
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 1) },
+                LmsPlayerDirectory {
+                    delay(9_000)
+                    emptyList()
+                },
+                unusedPlayerRemoteGateway()
+            )
+            viewModel.onHostChanged("lms.local")
+
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isConnecting)
+            assertNull(viewModel.uiState.value.activeConnection)
+            assertEquals(
+                "Could not reach the server. Check the address and network.",
+                viewModel.uiState.value.offlineMessage
+            )
+        }
+    }
+
+    @Test
+    fun foregroundRecheckMovesUnavailableServerToRecoveryAndKeepsItsProfile() {
+        runViewModelTest {
+            val savedServerRepository = FakeSavedServerRepository()
+            var requestCount = 0
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestCount++
+                    if (requestCount == 1) LmsServerInfo("9.2.0", 0)
+                    else throw IOException("network unavailable")
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = savedServerRepository
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            val profileId = viewModel.uiState.value.serverProfileId
+
+            viewModel.recheckActiveConnectionAfterForeground()
+            advanceUntilIdle()
+
+            assertEquals(2, requestCount)
+            assertNull(viewModel.uiState.value.activeConnection)
+            assertEquals(profileId, viewModel.uiState.value.serverProfileId)
+            assertEquals(
+                "Could not reach the server. Check the address and network.",
+                viewModel.uiState.value.offlineMessage
+            )
+            assertFalse(viewModel.uiState.value.isCheckingConnection)
+        }
+    }
+
+    @Test
+    fun foregroundAuthenticationFailureRequestsConnectionRecoveryWithoutOfflineState() {
+        runViewModelTest {
+            var requestCount = 0
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestCount++
+                    if (requestCount == 1) LmsServerInfo("9.2.0", 0)
+                    else throw LmsHttpException(401)
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = FakeSavedServerRepository()
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            viewModel.recheckActiveConnectionAfterForeground()
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.offlineMessage)
+            assertTrue(viewModel.uiState.value.connectionRecoveryRequired)
+            assertEquals(
+                "Authentication failed. Check the saved server credentials.",
+                viewModel.uiState.value.errorMessage
+            )
+        }
+    }
+
+    @Test
+    fun callerCancellationClearsConnectionBusyState() {
+        runViewModelTest {
+            val repository = FakeSavedServerRepository()
+            val profile = repository.save(LmsServerConnection("lms.local"), "Living Room")
+            val requestStarted = CompletableDeferred<Unit>()
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestStarted.complete(Unit)
+                    awaitCancellation()
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = repository
+            )
+
+            val connectJob = launch { viewModel.connectSavedServer(profile.id) }
+            runCurrent()
+            assertTrue(requestStarted.isCompleted)
+            assertTrue(viewModel.uiState.value.isConnecting)
+
+            connectJob.cancelAndJoin()
+
+            assertFalse(viewModel.uiState.value.isConnecting)
+            assertFalse(viewModel.uiState.value.isLoadingSavedServer)
         }
     }
 

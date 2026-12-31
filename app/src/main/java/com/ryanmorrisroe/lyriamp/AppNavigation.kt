@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -82,7 +83,9 @@ fun LyriampAppNavigation(
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val connectionState by connectionViewModel.uiState.collectAsStateWithLifecycle()
     var pendingRestore by remember { mutableStateOf<LastSessionSnapshot?>(null) }
+    var recoverySnapshot by remember { mutableStateOf<LastSessionSnapshot?>(null) }
     val sessionSaves = remember { Channel<LastSessionSnapshot>(Channel.CONFLATED) }
     var sessionSaveError by remember { mutableStateOf<String?>(null) }
     var failedSnapshot by remember { mutableStateOf<LastSessionSnapshot?>(null) }
@@ -121,6 +124,13 @@ fun LyriampAppNavigation(
         }
     }
 
+    fun openRestoreAsRoot() {
+        navController.navigate(RESTORING_ROUTE) {
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
     fun restoreLibrary(snapshot: LastSessionSnapshot) {
         libraryViewModel.restoreSession(
             locationStack = snapshot.locationStack.map { location ->
@@ -132,6 +142,34 @@ fun LyriampAppNavigation(
             lastVisitedTab = snapshot.lastVisitedTab,
             tabs = snapshot.tabs
         )
+    }
+
+    LaunchedEffect(
+        connectionState.offlineMessage,
+        connectionState.connectionRecoveryRequired
+    ) {
+        if (
+            connectionState.offlineMessage != null ||
+            connectionState.connectionRecoveryRequired
+        ) {
+            if (recoverySnapshot == null) {
+                recoverySnapshot = try {
+                    lastSessionRepository.load()
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    AppLog.warning(
+                        AppLogTags.PREFERENCES,
+                        "last_session.recovery_load_failed",
+                        exception
+                    )
+                    null
+                }
+            }
+            if (navController.currentDestination?.route != CONNECTIONS_ROUTE) {
+                openConnections()
+            }
+        }
     }
 
     NavHost(
@@ -173,8 +211,14 @@ fun LyriampAppNavigation(
                     snapshot = snapshot,
                     connectionViewModel = connectionViewModel,
                     onUnavailable = {
+                        recoverySnapshot = snapshot
                         pendingRestore = null
-                        openConnections()
+                        if (
+                            connectionViewModel.uiState.value.offlineMessage == null &&
+                            !connectionViewModel.uiState.value.connectionRecoveryRequired
+                        ) {
+                            openConnections()
+                        }
                     },
                     onConnected = { player ->
                         if (player == null) {
@@ -189,6 +233,7 @@ fun LyriampAppNavigation(
                                 onApplied = {
                                     restoreLibrary(snapshot)
                                     pendingRestore = null
+                                    recoverySnapshot = null
                                     navController.navigate(LIBRARY_ROUTE) {
                                         popUpTo(RESTORING_ROUTE) { inclusive = true }
                                         launchSingleTop = true
@@ -208,21 +253,44 @@ fun LyriampAppNavigation(
         composable(CONNECTIONS_ROUTE) {
             ConnectionsScreen(
                 viewModel = connectionViewModel,
-                onAddServer = { navController.navigate(SERVER_SETUP_ROUTE) },
+                onAddServer = {
+                    connectionViewModel.clearConnectionRecovery()
+                    pendingRestore = null
+                    navController.navigate(SERVER_SETUP_ROUTE)
+                },
                 onConnectSavedServer = { profileId ->
+                    connectionViewModel.clearConnectionRecovery()
+                    pendingRestore = null
+                    recoverySnapshot = null
                     navController.navigate(
                         "$SERVER_SETUP_ROUTE?profileId=${Uri.encode(profileId)}"
                     )
                 },
                 onEditSavedServer = { profileId ->
+                    connectionViewModel.clearConnectionRecovery()
+                    pendingRestore = null
+                    recoverySnapshot = null
                     navController.navigate(
                         "$SERVER_SETUP_ROUTE?profileId=${Uri.encode(profileId)}&edit=true"
                     )
+                },
+                retryLastSessionProfileId = recoverySnapshot
+                    ?.serverProfileId
+                    ?.takeIf {
+                        connectionState.offlineMessage != null &&
+                            it == connectionState.serverProfileId
+                    },
+                onRetryLastSession = {
+                    connectionViewModel.clearConnectionRecovery()
+                    pendingRestore = null
+                    recoverySnapshot = null
+                    openRestoreAsRoot()
                 },
                 onRemoveSavedServer = { profileId ->
                     scope.launch {
                         if (lastSessionRepository.load()?.serverProfileId == profileId) {
                             lastSessionRepository.clear()
+                            recoverySnapshot = null
                         }
                         connectionViewModel.removeSavedServer(profileId)
                     }
@@ -284,6 +352,7 @@ fun LyriampAppNavigation(
                         "restore" -> {
                             pendingRestore?.let(::restoreLibrary)
                             pendingRestore = null
+                            recoverySnapshot = null
                             openLibraryAsRoot()
                         }
                         else -> navController.popBackStack()

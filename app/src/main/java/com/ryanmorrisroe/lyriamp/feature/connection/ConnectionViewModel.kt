@@ -36,6 +36,7 @@ import com.ryanmorrisroe.lyriamp.logging.AppLog
 import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 data class ConnectionUiState(
     val host: String = "",
@@ -54,6 +56,9 @@ data class ConnectionUiState(
     val password: String = "",
     val serverName: String? = null,
     val isConnecting: Boolean = false,
+    val isCheckingConnection: Boolean = false,
+    val offlineMessage: String? = null,
+    val connectionRecoveryRequired: Boolean = false,
     val serverInfo: LmsServerInfo? = null,
     val players: List<LmsPlayer> = emptyList(),
     val activeConnection: LmsServerConnection? = null,
@@ -124,6 +129,7 @@ class ConnectionViewModel(
     private var playerSubtitleJob: Job? = null
     private var playerSelectionJob: Job? = null
     private var actionRefreshJob: Job? = null
+    private var foregroundConnectionCheckJob: Job? = null
 
     init {
         savedServerRepository?.let { repository ->
@@ -184,6 +190,113 @@ class ConnectionViewModel(
     fun onLocalNetworkPermissionDenied() {
         mutableUiState.update {
             it.copy(errorMessage = "Local network access is required to contact your LMS server.")
+        }
+    }
+
+    fun clearConnectionRecovery() {
+        mutableUiState.update {
+            it.copy(
+                offlineMessage = null,
+                connectionRecoveryRequired = false,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun recheckActiveConnectionAfterForeground() {
+        val connection = mutableUiState.value.activeConnection ?: return
+        if (
+            mutableUiState.value.isConnecting ||
+            mutableUiState.value.isLoadingSavedServer ||
+            mutableUiState.value.isCheckingConnection ||
+            mutableUiState.value.offlineMessage != null ||
+            mutableUiState.value.connectionRecoveryRequired ||
+            foregroundConnectionCheckJob?.isActive == true
+        ) {
+            return
+        }
+
+        foregroundConnectionCheckJob = viewModelScope.launch {
+            mutableUiState.update {
+                if (it.activeConnection == connection) it.copy(isCheckingConnection = true) else it
+            }
+            try {
+                val serverInfo = withTimeout(CONNECTION_ATTEMPT_TIMEOUT_MILLIS) {
+                    gateway.testConnection(connection)
+                }
+                mutableUiState.update {
+                    if (it.activeConnection == connection) {
+                        it.copy(
+                            isCheckingConnection = false,
+                            serverInfo = serverInfo,
+                            offlineMessage = null,
+                            connectionRecoveryRequired = false
+                        )
+                    } else {
+                        it
+                    }
+                }
+            } catch (exception: TimeoutCancellationException) {
+                AppLog.warning(
+                    AppLogTags.CONNECTION,
+                    "server.foreground_check_timed_out",
+                    exception
+                )
+                if (mutableUiState.value.activeConnection == connection) {
+                    failConnection(
+                        "Could not reach the server. Check the address and network.",
+                        isOffline = true
+                    )
+                }
+            } catch (exception: LmsHttpException) {
+                AppLog.warning(
+                    AppLogTags.CONNECTION,
+                    "server.foreground_check_http_failed",
+                    exception,
+                    exception.statusCode
+                )
+                val message = if (exception.statusCode == 401) {
+                    "Authentication failed. Check the saved server credentials."
+                } else {
+                    "The server returned HTTP ${exception.statusCode}."
+                }
+                if (mutableUiState.value.activeConnection == connection) {
+                    failConnection(message, connectionRecoveryRequired = true)
+                }
+            } catch (exception: LmsProtocolException) {
+                AppLog.warning(
+                    AppLogTags.CONNECTION,
+                    "server.foreground_check_protocol_failed",
+                    exception
+                )
+                if (mutableUiState.value.activeConnection == connection) {
+                    failConnection(
+                        "This does not appear to be a compatible LMS server.",
+                        connectionRecoveryRequired = true
+                    )
+                }
+            } catch (exception: CancellationException) {
+                mutableUiState.update {
+                    if (it.activeConnection == connection) {
+                        it.copy(isCheckingConnection = false)
+                    } else {
+                        it
+                    }
+                }
+                throw exception
+            } catch (exception: Exception) {
+                AppLog.warning(
+                    AppLogTags.CONNECTION,
+                    "server.foreground_check_failed",
+                    exception
+                )
+                if (mutableUiState.value.activeConnection == connection) {
+                    failConnection(
+                        "Could not reach the server. Check the address and network.",
+                        isOffline = true
+                    )
+                }
+            }
         }
     }
 
@@ -341,6 +454,7 @@ class ConnectionViewModel(
                 groupObservationJob?.cancel()
                 playerSubtitleJob?.cancel()
                 playerSelectionJob?.cancel()
+                actionRefreshJob?.cancel()
                 activePlayerStore?.clear()
                 mutableUiState.update {
                     it.copy(
@@ -388,6 +502,9 @@ class ConnectionViewModel(
                         playerQueueErrorMessage = null,
                         powerUpdatingPlayerId = null,
                         playerPowerErrorMessage = null,
+                        isCheckingConnection = false,
+                        offlineMessage = null,
+                        connectionRecoveryRequired = false,
                         errorMessage = null,
                         savedServerMessage = null,
                         savedServerErrorMessage = null
@@ -1820,9 +1937,38 @@ class ConnectionViewModel(
                 savedServerErrorMessage = null
             )
         }
-        val connection = try {
-            repository.getConnection(id)
+        try {
+            val connection = repository.getConnection(id)
+            if (connection == null) {
+                mutableUiState.update {
+                    it.copy(
+                        isLoadingSavedServer = false,
+                        savedServerErrorMessage = "Saved server could not be found."
+                    )
+                }
+                return false
+            }
+            val serverName = repository.observeServers()
+                .first()
+                .firstOrNull { it.id == id }
+                ?.name
+            mutableUiState.update {
+                it.copy(
+                    host = connection.host,
+                    port = connection.port.toString(),
+                    useHttps = connection.useHttps,
+                    username = connection.username.orEmpty(),
+                    password = connection.password.orEmpty(),
+                    serverName = serverName,
+                    serverProfileId = id,
+                    isLoadingSavedServer = false
+                )
+            }
+            return connectToServer(connection, id)
         } catch (exception: CancellationException) {
+            mutableUiState.update {
+                if (it.isLoadingSavedServer) it.copy(isLoadingSavedServer = false) else it
+            }
             throw exception
         } catch (_: Exception) {
             mutableUiState.update {
@@ -1833,56 +1979,37 @@ class ConnectionViewModel(
             }
             return false
         }
-        if (connection == null) {
-            mutableUiState.update {
-                it.copy(
-                    isLoadingSavedServer = false,
-                    savedServerErrorMessage = "Saved server could not be found."
-                )
-            }
-            return false
-        }
-        val serverName = repository.observeServers()
-            .first()
-            .firstOrNull { it.id == id }
-            ?.name
-        mutableUiState.update {
-            it.copy(
-                host = connection.host,
-                port = connection.port.toString(),
-                useHttps = connection.useHttps,
-                username = connection.username.orEmpty(),
-                password = connection.password.orEmpty(),
-                serverName = serverName,
-                serverProfileId = id,
-                isLoadingSavedServer = false
-            )
-        }
-        return connectToServer(connection)
     }
 
     private fun startConnection(connection: LmsServerConnection) {
-        prepareConnection()
-        viewModelScope.launch { performConnection(connection) }
+        prepareConnection(null)
+        viewModelScope.launch { performConnection(connection, null) }
     }
 
-    private suspend fun connectToServer(connection: LmsServerConnection): Boolean {
-        prepareConnection()
-        return performConnection(connection)
+    private suspend fun connectToServer(
+        connection: LmsServerConnection,
+        serverProfileId: String?
+    ): Boolean {
+        prepareConnection(serverProfileId)
+        return performConnection(connection, serverProfileId)
     }
 
-    private fun prepareConnection() {
+    private fun prepareConnection(serverProfileId: String?) {
         groupObservationJob?.cancel()
         playerSubtitleJob?.cancel()
         playerSelectionJob?.cancel()
+        foregroundConnectionCheckJob?.cancel()
         activePlayerStore?.clear()
         mutableUiState.update {
             it.copy(
                 isConnecting = true,
+                isCheckingConnection = false,
+                offlineMessage = null,
+                connectionRecoveryRequired = false,
                 serverInfo = null,
                 players = emptyList(),
                 activeConnection = null,
-                serverProfileId = null,
+                serverProfileId = serverProfileId,
                 selectedPlayerId = null,
                 selectedPlayerIds = emptyList(),
                 selectedGroupId = null,
@@ -1922,16 +2049,20 @@ class ConnectionViewModel(
         }
     }
 
-    private suspend fun performConnection(connection: LmsServerConnection): Boolean {
+    private suspend fun performConnection(
+        connection: LmsServerConnection,
+        attemptedProfileId: String?
+    ): Boolean {
         try {
-            val serverInfo = gateway.testConnection(connection)
-            val players = playerDirectory.getPlayers(connection)
-            var profileId: String? = null
+            val (serverInfo, players) = withTimeout(CONNECTION_ATTEMPT_TIMEOUT_MILLIS) {
+                gateway.testConnection(connection) to playerDirectory.getPlayers(connection)
+            }
+            var profileId: String? = attemptedProfileId
             var savedProfileName: String? = mutableUiState.value.serverName
             var saveError: String? = null
             try {
                 val savedProfile = savedServerRepository?.save(connection, savedProfileName)
-                profileId = savedProfile?.id
+                profileId = savedProfile?.id ?: attemptedProfileId
                 savedProfileName = savedProfile?.name
             } catch (exception: CancellationException) {
                 throw exception
@@ -1952,13 +2083,28 @@ class ConnectionViewModel(
                     serverProfileId = profileId,
                     serverName = savedProfileName,
                     savedServerErrorMessage = saveError,
+                    offlineMessage = null,
+                    connectionRecoveryRequired = false,
                     errorMessage = null
                 )
             }
             observePlayerGroups(connection)
             loadPlayerSubtitles(connection, players)
             return true
+        } catch (exception: TimeoutCancellationException) {
+            AppLog.warning(
+                AppLogTags.CONNECTION,
+                "server.connection_timed_out",
+                exception
+            )
+            return failConnection(
+                "Could not reach the server. Check the address and network.",
+                isOffline = true
+            )
         } catch (exception: CancellationException) {
+            mutableUiState.update {
+                if (it.isConnecting) it.copy(isConnecting = false) else it
+            }
             throw exception
         } catch (exception: LmsHttpException) {
             AppLog.warning(
@@ -1986,7 +2132,10 @@ class ConnectionViewModel(
                 "server.connection_failed",
                 exception
             )
-            return failConnection("Could not reach the server. Check the address and network.")
+            return failConnection(
+                "Could not reach the server. Check the address and network.",
+                isOffline = true
+            )
         }
     }
 
@@ -2071,14 +2220,24 @@ class ConnectionViewModel(
         }
     }
 
-    private fun failConnection(message: String): Boolean {
+    private fun failConnection(
+        message: String,
+        isOffline: Boolean = false,
+        connectionRecoveryRequired: Boolean = false
+    ): Boolean {
+        groupObservationJob?.cancel()
+        playerSubtitleJob?.cancel()
+        playerSelectionJob?.cancel()
+        activePlayerStore?.clear()
         mutableUiState.update {
             it.copy(
                 isConnecting = false,
+                isCheckingConnection = false,
+                offlineMessage = message.takeIf { isOffline },
+                connectionRecoveryRequired = connectionRecoveryRequired,
                 serverInfo = null,
                 players = emptyList(),
                 activeConnection = null,
-                serverProfileId = null,
                 selectedPlayerId = null,
                 selectedPlayerIds = emptyList(),
                 selectedGroupId = null,
@@ -2117,6 +2276,7 @@ class ConnectionViewModel(
         groupObservationJob?.cancel()
         playerSubtitleJob?.cancel()
         playerSelectionJob?.cancel()
+        foregroundConnectionCheckJob?.cancel()
         activePlayerStore?.clear()
         mutableUiState.update {
             it.transform().copy(
@@ -2156,6 +2316,9 @@ class ConnectionViewModel(
                 playerQueueErrorMessage = null,
                 powerUpdatingPlayerId = null,
                 playerPowerErrorMessage = null,
+                isCheckingConnection = false,
+                offlineMessage = null,
+                connectionRecoveryRequired = false,
                 errorMessage = null,
                 savedServerMessage = null,
                 savedServerErrorMessage = null
@@ -2166,6 +2329,7 @@ class ConnectionViewModel(
     private companion object {
         val MUTE_STATE_REFRESH_DELAYS_MILLIS = listOf(250L, 500L, 750L)
         const val QUEUE_PAGE_SIZE = 100
+        const val CONNECTION_ATTEMPT_TIMEOUT_MILLIS = 8_000L
         const val MAX_GROUP_NAME_LENGTH = 32
     }
 
