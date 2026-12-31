@@ -6,19 +6,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,14 +37,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ryanmorrisroe.lyriamp.R
 import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
 import com.ryanmorrisroe.lyriamp.data.lms.JourneyDestination
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
@@ -67,10 +68,11 @@ fun JourneyNowPlayingCard(
     val nextPresentation = nextStop?.let {
         destinationPresentation(it.destination, players, playerGroups)
     }
-    val previousIsAvailable = previousStop?.let {
-        destinationPresentation(it.destination, players, playerGroups).availability !=
-            JourneyDestinationAvailability.OFFLINE
-    } == true
+    val previousPresentation = previousStop?.let {
+        destinationPresentation(it.destination, players, playerGroups)
+    }
+    val previousIsAvailable = previousPresentation != null &&
+        previousPresentation.availability != JourneyDestinationAvailability.OFFLINE
     val nextIsAvailable = nextStop?.let {
         destinationPresentation(it.destination, players, playerGroups).availability !=
             JourneyDestinationAvailability.OFFLINE
@@ -265,53 +267,46 @@ fun JourneyNowPlayingCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("journey-compact-controls"),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        16.dp,
-                        Alignment.CenterHorizontally
-                    ),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = journeyCoordinator::previous,
-                        enabled = previousStop != null && previousIsAvailable && !state.isBusy,
-                        modifier = Modifier
-                            .semantics {
-                                contentDescription = previousStop?.let {
-                                    "Previous · ${
-                                        destinationPresentation(
-                                            it.destination,
-                                            players,
-                                            playerGroups
-                                        ).label
-                                    }"
-                                } ?: "No previous journey stop"
+                    // The weighted box lets long names ellipsize without squeezing the stop count.
+                    Box(Modifier.weight(1f)) {
+                        previousPresentation?.let { previous ->
+                            OutlinedButton(
+                                onClick = journeyCoordinator::previous,
+                                enabled = previousIsAvailable && !state.isBusy,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .semantics {
+                                        contentDescription = "Previous · ${previous.label}"
+                                    }
+                                    .testTag("journey-compact-previous")
+                            ) {
+                                Text(
+                                    "‹",
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .clearAndSetSemantics {},
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    previous.label,
+                                    color = destinationTextColor(previous, Color.Unspecified),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            .testTag("journey-compact-previous")
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_journey_previous),
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        }
                     }
-                    IconButton(
-                        onClick = journeyCoordinator::next,
-                        enabled = nextStop != null && nextIsAvailable && !state.isBusy,
-                        modifier = Modifier
-                            .semantics {
-                                contentDescription = nextStop?.let {
-                                    "Next · ${nextPresentation?.label.orEmpty()}"
-                                } ?: "No next journey stop"
-                            }
-                            .testTag("journey-compact-next")
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_journey_next),
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                    Text(
+                        "STOP ${run.currentStopIndex + 1} OF ${run.stops.size}",
+                        modifier = Modifier.testTag("journey-compact-stop-count"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             if (expanded) {

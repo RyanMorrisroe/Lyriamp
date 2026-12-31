@@ -478,36 +478,105 @@ fun NowPlayingScreen(
                 onRemove = connectionViewModel::removePlayerQueueItem
             )
             connectionState.playerMixerState?.let { mixer ->
+                var isVolumeExpanded by remember { mutableStateOf(false) }
+                var volume by remember(mixer.volumePercent) {
+                    mutableFloatStateOf(mixer.volumePercent.toFloat())
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Volume · ${mixer.volumePercent}%", style = MaterialTheme.typography.titleSmall)
-                            TextButton(onClick = {
-                                connectionViewModel.sendPlayerCommand(LmsPlayerCommand.SetMuted(!mixer.isMuted))
-                            }, enabled = !connectionState.isSendingPlayerCommand) {
-                                Text(if (mixer.isMuted) "Unmute" else "Mute")
+                            TextButton(
+                                onClick = { isVolumeExpanded = !isVolumeExpanded },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics {
+                                        contentDescription = if (isVolumeExpanded) {
+                                            "Collapse volume slider"
+                                        } else {
+                                            "Expand volume slider"
+                                        }
+                                    }
+                                    .testTag("now-playing-volume-toggle")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Volume",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        "${mixer.volumePercent}%",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = 12.dp),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End
+                                    )
+                                    PlayerGlyphIcon(
+                                        PlayerGlyph.EXPAND_MORE,
+                                        MaterialTheme.colorScheme.onSurface,
+                                        Modifier
+                                            .padding(start = 8.dp)
+                                            .size(20.dp)
+                                            .graphicsLayer {
+                                                rotationZ = if (isVolumeExpanded) 180f else 0f
+                                            }
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    connectionViewModel.sendPlayerCommand(
+                                        LmsPlayerCommand.SetMuted(!mixer.isMuted)
+                                    )
+                                },
+                                enabled = !connectionState.isSendingPlayerCommand,
+                                modifier = Modifier
+                                    .testTag("now-playing-volume-mute")
+                                    .semantics {
+                                        contentDescription = if (mixer.isMuted) {
+                                            "Unmute volume"
+                                        } else {
+                                            "Mute volume"
+                                        }
+                                    }
+                            ) {
+                                PlayerGlyphIcon(
+                                    if (mixer.isMuted) PlayerGlyph.VOLUME_OFF else PlayerGlyph.VOLUME,
+                                    if (mixer.isMuted) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    Modifier.size(24.dp)
+                                )
                             }
                         }
-                        var volume by remember(mixer.volumePercent) {
-                            mutableFloatStateOf(mixer.volumePercent.toFloat())
+                        if (isVolumeExpanded) {
+                            Slider(
+                                value = volume,
+                                onValueChange = { volume = it },
+                                onValueChangeFinished = {
+                                    connectionViewModel.sendPlayerCommand(
+                                        LmsPlayerCommand.SetVolume(volume.toInt())
+                                    )
+                                },
+                                valueRange = 0f..100f,
+                                enabled = !connectionState.isSendingPlayerCommand,
+                                modifier = Modifier.testTag("now-playing-volume-slider")
+                            )
                         }
-                        Slider(
-                            value = volume,
-                            onValueChange = { volume = it },
-                            onValueChangeFinished = {
-                                connectionViewModel.sendPlayerCommand(LmsPlayerCommand.SetVolume(volume.toInt()))
-                            },
-                            valueRange = 0f..100f,
-                            enabled = !connectionState.isSendingPlayerCommand
-                        )
                     }
                 }
             }
@@ -1099,6 +1168,9 @@ private enum class PlayerGlyph {
     REPEAT_ONE,
     SHUFFLE,
     SPEAKER,
+    VOLUME,
+    VOLUME_OFF,
+    EXPAND_MORE,
     TRANSFER,
     DRAG_HANDLE
 }
@@ -1233,6 +1305,24 @@ private fun PlayerGlyphIcon(
                     center = Offset(12f * unit, 7f * unit)
                 )
             }
+            PlayerGlyph.VOLUME,
+            PlayerGlyph.VOLUME_OFF -> {
+                line(3f, 10f, 7f, 10f)
+                line(7f, 10f, 12f, 6f)
+                line(12f, 6f, 12f, 18f)
+                line(12f, 18f, 7f, 14f)
+                line(7f, 14f, 3f, 14f)
+                line(3f, 14f, 3f, 10f)
+                if (glyph == PlayerGlyph.VOLUME) {
+                    polyline(listOf(Offset(15f, 9f), Offset(17f, 12f), Offset(15f, 15f)))
+                    polyline(listOf(Offset(17f, 6f), Offset(21f, 12f), Offset(17f, 18f)))
+                } else {
+                    line(16f, 9f, 21f, 15f)
+                    line(21f, 9f, 16f, 15f)
+                }
+            }
+            PlayerGlyph.EXPAND_MORE ->
+                polyline(listOf(Offset(7f, 9f), Offset(12f, 14f), Offset(17f, 9f)))
             PlayerGlyph.TRANSFER -> {
                 line(4f, 8f, 18f, 8f)
                 line(15f, 5f, 18f, 8f)

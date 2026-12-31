@@ -1,6 +1,7 @@
 package com.ryanmorrisroe.lyriamp.feature.player
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -111,6 +113,47 @@ class NowPlayingScreenTest {
             up()
         }
         compose.runOnIdle { assertEquals(1, dismissals) }
+    }
+
+    @Test
+    fun volumeSliderStartsCollapsedAndMuteRemainsAvailable() {
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(compose, remote)
+
+        compose.setContent {
+            LyriampTheme(dynamicColor = false) {
+                NowPlayingScreen(
+                    player = null,
+                    connectionViewModel = viewModel,
+                    onBack = {},
+                    onOpenPlayers = {},
+                    onAddToQueue = {},
+                    onOpenQueue = {},
+                    onOpenArtist = {},
+                    onOpenAlbum = {}
+                )
+            }
+        }
+
+        compose.waitUntil(5_000) { viewModel.uiState.value.playerMixerState != null }
+        compose.onNodeWithTag("now-playing-volume-slider").assertDoesNotExist()
+        val muteButton = compose.onNodeWithContentDescription("Mute volume").performScrollTo()
+        muteButton.assertIsDisplayed()
+        muteButton.performClick()
+        compose.waitUntil(5_000) {
+            remote.sentCommands.contains(LmsPlayerCommand.SetMuted(true))
+        }
+
+        compose.onNodeWithContentDescription("Expand volume slider").performClick()
+        val slider = compose.onNodeWithTag("now-playing-volume-slider").performScrollTo()
+        slider.assertIsDisplayed()
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+            assertTrue(setProgress(65f))
+        }
+        slider.assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Collapse volume slider").performClick()
+        compose.onNodeWithTag("now-playing-volume-slider").assertDoesNotExist()
     }
 
     @Test
@@ -896,6 +939,8 @@ class NowPlayingScreenTest {
                 }
             }
 
+            compose.onNodeWithTag("journey-compact-previous").assertDoesNotExist()
+            compose.onNodeWithText("STOP 1 OF 2", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag(
                 "journey-next-stop-button",
                 useUnmergedTree = true
@@ -911,6 +956,16 @@ class NowPlayingScreenTest {
                 "journey-next-stop-value",
                 useUnmergedTree = true
             ).assertTextContains("Route complete")
+            compose.onNodeWithText("STOP 2 OF 2", useUnmergedTree = true).assertIsDisplayed()
+
+            compose.onNodeWithTag("journey-compact-previous")
+                .assertTextContains("Living Room")
+                .performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.activeRun?.currentStopIndex == 0 &&
+                    !fixture.coordinator.state.value.isBusy
+            }
+            compose.onNodeWithTag("journey-expand").assertIsDisplayed()
         } finally {
             fixture.close()
         }
@@ -969,8 +1024,10 @@ class NowPlayingScreenTest {
                 .assertTextContains("Bedroom")
             compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
                 .assertTextContains("Kitchen (offline)")
-            compose.onNodeWithTag("journey-compact-previous").assertIsNotEnabled()
-            compose.onNodeWithTag("journey-compact-next").assertIsNotEnabled()
+            compose.onNodeWithTag("journey-compact-previous")
+                .assertTextContains("Living Room (offline)")
+                .assertIsNotEnabled()
+            compose.onNodeWithTag("journey-next-stop-button").assertIsNotEnabled()
 
             compose.onNodeWithTag("journey-expand").performClick()
             compose.onNodeWithTag("journey-stop-0", useUnmergedTree = true).assertIsNotEnabled()
@@ -1045,7 +1102,7 @@ class NowPlayingScreenTest {
 
             compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
                 .assertTextContains("Kitchen speakers (partially offline)")
-            compose.onNodeWithTag("journey-compact-next").assertIsEnabled()
+            compose.onNodeWithTag("journey-next-stop-button").assertIsEnabled()
             compose.onNodeWithTag("journey-expand").performClick()
             compose.onNodeWithTag("journey-stop-1", useUnmergedTree = true).assertIsEnabled()
         } finally {
@@ -1110,7 +1167,7 @@ class NowPlayingScreenTest {
 
             compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
                 .assertTextContains("Kitchen speakers (offline)")
-            compose.onNodeWithTag("journey-compact-next").assertIsNotEnabled()
+            compose.onNodeWithTag("journey-next-stop-button").assertIsNotEnabled()
             compose.onNodeWithTag("journey-expand").performClick()
             compose.onNodeWithTag("journey-stop-1", useUnmergedTree = true).assertIsNotEnabled()
         } finally {
@@ -1233,6 +1290,7 @@ class NowPlayingScreenTest {
         val moves = CopyOnWriteArrayList<Pair<Int, Int>>()
         val jumps = CopyOnWriteArrayList<Int>()
         val stoppedPlayers = CopyOnWriteArrayList<String>()
+        val sentCommands = CopyOnWriteArrayList<LmsPlayerCommand>()
         private val syncGroups = mutableListOf<MutableList<String>>()
         private var currentIndex = 0
 
@@ -1271,6 +1329,7 @@ class NowPlayingScreenTest {
             val group = syncGroups.firstOrNull { leaderPlayerId in it }
                 ?: mutableListOf(leaderPlayerId).also(syncGroups::add)
             if (memberPlayerId !in group) group += memberPlayerId
+            stoppedPlayers.remove(memberPlayerId)
         }
 
         override suspend fun unsyncPlayer(connection: LmsServerConnection, playerId: String) {
@@ -1335,6 +1394,7 @@ class NowPlayingScreenTest {
             playerId: String,
             command: LmsPlayerCommand
         ) {
+            sentCommands += command
             when (command) {
                 is LmsPlayerCommand.JumpTo -> {
                     jumps += command.playlistIndex

@@ -89,6 +89,8 @@ fun ConnectionsScreen(
     onConnectSavedServer: (String) -> Unit,
     onEditSavedServer: (String) -> Unit,
     onRemoveSavedServer: (String) -> Unit,
+    retryLastSessionProfileId: String? = null,
+    onRetryLastSession: (String) -> Unit = onConnectSavedServer,
     onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -120,6 +122,22 @@ fun ConnectionsScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            state.offlineMessage?.let { message ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Can't reach your server", style = MaterialTheme.typography.titleSmall)
+                        Text(message, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             Text("Saved servers", style = MaterialTheme.typography.titleMedium)
             if (state.savedServers.isEmpty()) {
                 Text(
@@ -128,11 +146,17 @@ fun ConnectionsScreen(
                 )
             } else {
                 state.savedServers.forEach { profile ->
+                    val isRetryTarget = profile.id == retryLastSessionProfileId
+                    val needsEdit = state.connectionRecoveryRequired &&
+                        profile.id == state.serverProfileId
                     ListItem(
                         modifier = Modifier.combinedClickable(
                             enabled = state.removingSavedServerId != profile.id &&
                                 !state.isLoadingSavedServer,
-                            onClick = { onConnectSavedServer(profile.id) },
+                            onClick = {
+                                if (isRetryTarget) onRetryLastSession(profile.id)
+                                else onConnectSavedServer(profile.id)
+                            },
                             onLongClick = { onEditSavedServer(profile.id) }
                         ),
                         headlineContent = {
@@ -150,11 +174,41 @@ fun ConnectionsScreen(
                             )
                         },
                         trailingContent = {
-                            TextButton(
-                                onClick = { onRemoveSavedServer(profile.id) },
-                                enabled = state.removingSavedServerId == null
-                            ) {
-                                Text(if (state.removingSavedServerId == profile.id) "Removing..." else "Remove")
+                            if (state.offlineMessage != null || state.connectionRecoveryRequired) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(
+                                        onClick = {
+                                            when {
+                                                needsEdit -> onEditSavedServer(profile.id)
+                                                isRetryTarget -> onRetryLastSession(profile.id)
+                                                else -> onConnectSavedServer(profile.id)
+                                            }
+                                        },
+                                        enabled = state.removingSavedServerId == null &&
+                                            !state.isLoadingSavedServer
+                                    ) {
+                                        Text(
+                                            when {
+                                                needsEdit -> "Edit"
+                                                isRetryTarget -> "Retry"
+                                                else -> "Connect"
+                                            }
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { onRemoveSavedServer(profile.id) },
+                                        enabled = state.removingSavedServerId == null
+                                    ) {
+                                        Text(if (state.removingSavedServerId == profile.id) "Removing..." else "Remove")
+                                    }
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { onRemoveSavedServer(profile.id) },
+                                    enabled = state.removingSavedServerId == null
+                                ) {
+                                    Text(if (state.removingSavedServerId == profile.id) "Removing..." else "Remove")
+                                }
                             }
                         }
                     )
@@ -163,7 +217,7 @@ fun ConnectionsScreen(
             state.savedServerErrorMessage?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
-            state.errorMessage?.let {
+            state.errorMessage?.takeIf { state.offlineMessage == null }?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
             Button(onClick = onAddServer, modifier = Modifier.fillMaxWidth()) {

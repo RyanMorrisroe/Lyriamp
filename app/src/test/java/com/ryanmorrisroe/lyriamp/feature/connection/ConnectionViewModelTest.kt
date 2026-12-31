@@ -1,6 +1,7 @@
 package com.ryanmorrisroe.lyriamp.feature.connection
 
 import com.ryanmorrisroe.lyriamp.data.lms.LmsConnectionGateway
+import com.ryanmorrisroe.lyriamp.data.lms.ActivePlayerSelectionOrigin
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayerStore
 import com.ryanmorrisroe.lyriamp.data.lms.LmsActivePlayer
 import com.ryanmorrisroe.lyriamp.data.lms.LmsHttpException
@@ -21,20 +22,29 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueAddPosition
 import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueItem
 import com.ryanmorrisroe.lyriamp.data.lms.LmsSyncGroup
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
+import com.ryanmorrisroe.lyriamp.data.lms.endpointKey
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
 import com.ryanmorrisroe.lyriamp.data.lms.LmsProtocolException
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerProfile
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -100,6 +110,73 @@ class ConnectionViewModelTest {
             assertTrue(viewModel.uiState.value.savedServers.isEmpty())
             assertNull(savedServerRepository.getConnection(savedProfile.id))
             assertNull(viewModel.uiState.value.serverProfileId)
+        }
+    }
+
+    @Test
+    fun missingSavedServerLoadClearsBusyStateAndReportsError() {
+        runViewModelTest {
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 0) },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = FakeSavedServerRepository()
+            )
+
+            viewModel.loadSavedServer("missing")
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isLoadingSavedServer)
+            assertEquals(
+                "Saved server could not be found.",
+                viewModel.uiState.value.savedServerErrorMessage
+            )
+        }
+    }
+
+    @Test
+    fun failedSavedServerCredentialLoadClearsBusyStateAndReportsError() {
+        runViewModelTest {
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 0) },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = FakeSavedServerRepository(
+                    getConnectionFailure = IOException("storage unavailable")
+                )
+            )
+
+            viewModel.loadSavedServer("server-1")
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isLoadingSavedServer)
+            assertEquals(
+                "Could not load this server's saved credentials.",
+                viewModel.uiState.value.savedServerErrorMessage
+            )
+        }
+    }
+
+    @Test
+    fun failedSavedServerRemovalClearsPendingStateAndReportsError() {
+        runViewModelTest {
+            val repository = FakeSavedServerRepository(
+                removeFailure = IOException("storage unavailable")
+            )
+            val profile = repository.save(LmsServerConnection("lms.local"))
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 0) },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = repository
+            )
+
+            viewModel.removeSavedServer(profile.id)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.removingSavedServerId)
+            assertEquals("Could not remove this server.", viewModel.uiState.value.savedServerErrorMessage)
+            assertEquals(listOf(profile), viewModel.uiState.value.savedServers)
         }
     }
 
@@ -264,6 +341,165 @@ class ConnectionViewModelTest {
 
             assertTrue(viewModel.uiState.value.savedServers.isEmpty())
             assertNull(viewModel.uiState.value.serverProfileId)
+        }
+    }
+
+    @Test
+    fun initialHandshakeTimeoutIncludesPlayerLookupAndShowsOfflineRecovery() {
+        runViewModelTest {
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 1) },
+                LmsPlayerDirectory {
+                    delay(9_000)
+                    emptyList()
+                },
+                unusedPlayerRemoteGateway()
+            )
+            viewModel.onHostChanged("lms.local")
+
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isConnecting)
+            assertNull(viewModel.uiState.value.activeConnection)
+            assertEquals(
+                "Could not reach the server. Check the address and network.",
+                viewModel.uiState.value.offlineMessage
+            )
+        }
+    }
+
+    @Test
+    fun foregroundRecheckMovesUnavailableServerToRecoveryAndKeepsItsProfile() {
+        runViewModelTest {
+            val savedServerRepository = FakeSavedServerRepository()
+            var requestCount = 0
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestCount++
+                    if (requestCount == 1) LmsServerInfo("9.2.0", 0)
+                    else throw IOException("network unavailable")
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = savedServerRepository
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            val profileId = viewModel.uiState.value.serverProfileId
+
+            viewModel.recheckActiveConnectionAfterForeground()
+            advanceUntilIdle()
+
+            assertEquals(2, requestCount)
+            assertNull(viewModel.uiState.value.activeConnection)
+            assertEquals(profileId, viewModel.uiState.value.serverProfileId)
+            assertEquals(
+                "Could not reach the server. Check the address and network.",
+                viewModel.uiState.value.offlineMessage
+            )
+            assertFalse(viewModel.uiState.value.isCheckingConnection)
+        }
+    }
+
+    @Test
+    fun healthyForegroundRecheckRefreshesServerInfo() {
+        runViewModelTest {
+            var requestCount = 0
+            var serverInfo = LmsServerInfo("9.2.0", 0)
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestCount++
+                    serverInfo
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway()
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            serverInfo = LmsServerInfo("9.3.0", 2)
+            viewModel.recheckActiveConnectionAfterForeground()
+            advanceUntilIdle()
+
+            assertEquals(2, requestCount)
+            assertEquals(serverInfo, viewModel.uiState.value.serverInfo)
+            assertFalse(viewModel.uiState.value.isCheckingConnection)
+            assertNull(viewModel.uiState.value.offlineMessage)
+            assertFalse(viewModel.uiState.value.connectionRecoveryRequired)
+        }
+    }
+
+    @Test
+    fun foregroundAuthenticationFailureCanBeClearedAndRetried() {
+        runViewModelTest {
+            var requestCount = 0
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestCount++
+                    if (requestCount == 2) throw LmsHttpException(401)
+                    LmsServerInfo(if (requestCount == 1) "9.2.0" else "9.3.0", 0)
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = FakeSavedServerRepository()
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            viewModel.recheckActiveConnectionAfterForeground()
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.offlineMessage)
+            assertTrue(viewModel.uiState.value.connectionRecoveryRequired)
+            assertEquals(
+                "Authentication failed. Check the saved server credentials.",
+                viewModel.uiState.value.errorMessage
+            )
+
+            viewModel.clearConnectionRecovery()
+            assertNull(viewModel.uiState.value.offlineMessage)
+            assertFalse(viewModel.uiState.value.connectionRecoveryRequired)
+            assertNull(viewModel.uiState.value.errorMessage)
+
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            assertEquals(3, requestCount)
+            assertEquals("9.3.0", viewModel.uiState.value.serverInfo?.version)
+            assertTrue(viewModel.uiState.value.activeConnection != null)
+            assertFalse(viewModel.uiState.value.connectionRecoveryRequired)
+        }
+    }
+
+    @Test
+    fun callerCancellationClearsConnectionBusyState() {
+        runViewModelTest {
+            val repository = FakeSavedServerRepository()
+            val profile = repository.save(LmsServerConnection("lms.local"), "Living Room")
+            val requestStarted = CompletableDeferred<Unit>()
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway {
+                    requestStarted.complete(Unit)
+                    awaitCancellation()
+                },
+                LmsPlayerDirectory { emptyList() },
+                unusedPlayerRemoteGateway(),
+                savedServerRepository = repository
+            )
+
+            val connectJob = launch { viewModel.connectSavedServer(profile.id) }
+            runCurrent()
+            assertTrue(requestStarted.isCompleted)
+            assertTrue(viewModel.uiState.value.isConnecting)
+
+            connectJob.cancelAndJoin()
+
+            assertFalse(viewModel.uiState.value.isConnecting)
+            assertFalse(viewModel.uiState.value.isLoadingSavedServer)
         }
     }
 
@@ -514,6 +750,83 @@ class ConnectionViewModelTest {
             )
             assertFalse(viewModel.uiState.value.isSendingPlayerCommand)
             assertNull(viewModel.uiState.value.playerErrorMessage)
+        }
+    }
+
+    @Test
+    fun journeySelectionUpdatesOnlyTheConnectedServerAndRefreshesPlayerState() {
+        runViewModelTest {
+            val statusRequests = mutableListOf<String>()
+            val remoteGateway = object : TestPlayerRemoteGateway() {
+                override suspend fun getPlayerStatus(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ): LmsPlayerStatus {
+                    statusRequests += playerId
+                    return LmsPlayerStatus(
+                        mode = LmsPlaybackMode.PLAYING,
+                        title = "Journey Track",
+                        artist = "Artist",
+                        album = "Album",
+                        positionSeconds = 12.0,
+                        durationSeconds = 180.0,
+                        canSeek = true
+                    )
+                }
+            }
+            val activePlayerStore = LmsActivePlayerStore()
+            val connection = LmsServerConnection("lms.local")
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", 1) },
+                LmsPlayerDirectory {
+                    listOf(LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true))
+                },
+                remoteGateway,
+                activePlayerStore = activePlayerStore
+            )
+            viewModel.onHostChanged(connection.host)
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            activePlayerStore.select(
+                LmsActivePlayer(
+                    connection = connection,
+                    playerId = "aa:bb",
+                    playerName = "Living Room",
+                    selectedPlayerIds = listOf("aa:bb", "cc:dd"),
+                    selectedGroupId = "saved-group",
+                    selectionOrigin = ActivePlayerSelectionOrigin.JOURNEY
+                )
+            )
+            advanceUntilIdle()
+
+            assertEquals("aa:bb", viewModel.uiState.value.selectedPlayerId)
+            assertEquals(listOf("aa:bb", "cc:dd"), viewModel.uiState.value.selectedPlayerIds)
+            assertEquals("saved-group", viewModel.uiState.value.selectedGroupId)
+            assertEquals("Journey Track", viewModel.uiState.value.playerStatus?.title)
+            val journeyRequestCount = statusRequests.size
+
+            activePlayerStore.select(
+                LmsActivePlayer(connection, "cc:dd", "Kitchen")
+            )
+            activePlayerStore.select(
+                LmsActivePlayer(
+                    LmsServerConnection("other.local"),
+                    "other",
+                    "Other Server",
+                    selectionOrigin = ActivePlayerSelectionOrigin.JOURNEY
+                )
+            )
+            advanceUntilIdle()
+
+            assertEquals("aa:bb", viewModel.uiState.value.selectedPlayerId)
+            assertEquals(listOf("aa:bb", "cc:dd"), viewModel.uiState.value.selectedPlayerIds)
+            assertEquals("saved-group", viewModel.uiState.value.selectedGroupId)
+
+            activePlayerStore.requestPlaybackRefresh()
+            advanceUntilIdle()
+
+            assertTrue(statusRequests.size > journeyRequestCount)
         }
     }
 
@@ -2029,6 +2342,53 @@ class ConnectionViewModelTest {
     }
 
     @Test
+    fun failedSavedGroupWritesClearPendingStateAndReportErrors() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Kitchen", "Squeezebox", true, true)
+            )
+            val repository = FakePlayerGroupRepository(
+                removeFailure = IOException("storage unavailable")
+            )
+            val connection = LmsServerConnection("lms.local")
+            val savedGroup = repository.saveGroup(
+                connection.endpointKey(),
+                "Whole home",
+                listOf("aa:bb", "cc:dd")
+            )
+            repository.saveFailure = IOException("storage unavailable")
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                object : TestPlayerRemoteGateway() {},
+                playerGroupRepository = repository
+            )
+            viewModel.onHostChanged(connection.host)
+            viewModel.testConnection()
+            advanceUntilIdle()
+
+            viewModel.savePlayerGroup("New group", listOf("aa:bb", "cc:dd"))
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isSavingPlayerGroup)
+            assertEquals(
+                "Could not save this player group.",
+                viewModel.uiState.value.playerGroupErrorMessage
+            )
+
+            viewModel.removePlayerGroup(savedGroup.id)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.removingPlayerGroupId)
+            assertEquals(
+                "Could not delete this player group.",
+                viewModel.uiState.value.playerGroupErrorMessage
+            )
+        }
+    }
+
+    @Test
     fun unavailableAndInvalidSavedGroupsReportErrors() {
         runViewModelTest {
             val players = listOf(
@@ -2091,6 +2451,133 @@ class ConnectionViewModelTest {
             advanceUntilIdle()
             assertEquals(
                 "This saved player group no longer exists.",
+                viewModel.uiState.value.playerGroupErrorMessage
+            )
+        }
+    }
+
+    @Test
+    fun restoringSavedPlayerGroupPreservesPresetIdentityAndLeader() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Kitchen", "Squeezebox", true, true)
+            )
+            val connection = LmsServerConnection("lms.local")
+            val repository = FakePlayerGroupRepository()
+            val savedGroup = repository.saveGroup(
+                connection.endpointKey(),
+                "Whole home",
+                listOf("aa:bb", "cc:dd")
+            )
+            val liveGroup = linkedSetOf("cc:dd", "aa:bb")
+            var syncCommandCount = 0
+            var unsyncCommandCount = 0
+            val remoteGateway = object : TestPlayerRemoteGateway() {
+                override suspend fun getPlayerStatus(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ) = LmsPlayerStatus(
+                    LmsPlaybackMode.PLAYING,
+                    "Track",
+                    "Artist",
+                    "Album",
+                    0.0,
+                    120.0,
+                    true
+                )
+
+                override suspend fun getSyncGroupMembers(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ) = liveGroup.takeIf { playerId in it }?.toList() ?: listOf(playerId)
+
+                override suspend fun syncPlayers(
+                    connection: LmsServerConnection,
+                    leaderPlayerId: String,
+                    memberPlayerId: String
+                ) {
+                    syncCommandCount++
+                }
+
+                override suspend fun unsyncPlayer(
+                    connection: LmsServerConnection,
+                    playerId: String
+                ) {
+                    unsyncCommandCount++
+                }
+            }
+            val activePlayerStore = LmsActivePlayerStore()
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                remoteGateway,
+                activePlayerStore = activePlayerStore,
+                playerGroupRepository = repository
+            )
+            viewModel.onHostChanged(connection.host)
+            viewModel.testConnection()
+            advanceUntilIdle()
+            var restored = false
+            var failed = false
+
+            viewModel.restorePlayerSelection(
+                playerId = "cc:dd",
+                playerIds = savedGroup.playerIds,
+                onApplied = { restored = true },
+                onFailure = { failed = true },
+                selectedGroupId = savedGroup.id
+            )
+            advanceUntilIdle()
+
+            assertTrue(restored)
+            assertFalse(failed)
+            assertEquals("cc:dd", viewModel.uiState.value.selectedPlayerId)
+            assertEquals(savedGroup.playerIds, viewModel.uiState.value.selectedPlayerIds)
+            assertEquals(savedGroup.id, viewModel.uiState.value.selectedGroupId)
+            assertEquals(ActivePlayerSelectionOrigin.RESTORE, activePlayerStore.activePlayer.value?.selectionOrigin)
+            assertEquals(savedGroup.id, activePlayerStore.activePlayer.value?.selectedGroupId)
+            assertEquals(0, syncCommandCount)
+            assertEquals(0, unsyncCommandCount)
+        }
+    }
+
+    @Test
+    fun savedGroupReadFailureDuringRestoreReportsRecoveryError() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Kitchen", "Squeezebox", true, true)
+            )
+            val repository = FakePlayerGroupRepository(
+                observeFailure = IOException("storage unavailable")
+            )
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                object : TestPlayerRemoteGateway() {},
+                playerGroupRepository = repository
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            var restored = false
+            var failed = false
+
+            viewModel.restorePlayerSelection(
+                playerId = "aa:bb",
+                playerIds = listOf("aa:bb", "cc:dd"),
+                onApplied = { restored = true },
+                onFailure = { failed = true },
+                selectedGroupId = "saved-group"
+            )
+            advanceUntilIdle()
+
+            assertFalse(restored)
+            assertTrue(failed)
+            assertFalse(viewModel.uiState.value.isApplyingPlayerSelection)
+            assertEquals(
+                "Could not restore the saved player group.",
                 viewModel.uiState.value.playerGroupErrorMessage
             )
         }
@@ -2322,7 +2809,9 @@ class ConnectionViewModelTest {
     }
 
     private class FakeSavedServerRepository(
-        private val saveFailure: Exception? = null
+        private val saveFailure: Exception? = null,
+        private val getConnectionFailure: Exception? = null,
+        private val removeFailure: Exception? = null
     ) : SavedServerRepository {
         private val connections = mutableMapOf<String, LmsServerConnection>()
         private val profiles = MutableStateFlow<List<SavedServerProfile>>(emptyList())
@@ -2379,25 +2868,38 @@ class ConnectionViewModelTest {
             return profile
         }
 
-        override suspend fun getConnection(id: String): LmsServerConnection? = connections[id]
+        override suspend fun getConnection(id: String): LmsServerConnection? {
+            getConnectionFailure?.let { throw it }
+            return connections[id]
+        }
 
         override suspend fun remove(id: String) {
+            removeFailure?.let { throw it }
             connections.remove(id)
             profiles.value = profiles.value.filterNot { it.id == id }
         }
     }
 
-    private class FakePlayerGroupRepository : PlayerGroupRepository {
+    private class FakePlayerGroupRepository(
+        var saveFailure: Exception? = null,
+        private val removeFailure: Exception? = null,
+        private val observeFailure: Exception? = null
+    ) : PlayerGroupRepository {
         private val groups = MutableStateFlow<List<SavedLmsPlayerGroup>>(emptyList())
 
-        override fun observeGroups(endpointKey: String): Flow<List<SavedLmsPlayerGroup>> =
-            groups.map { savedGroups -> savedGroups.filter { it.endpointKey == endpointKey } }
+        override fun observeGroups(endpointKey: String): Flow<List<SavedLmsPlayerGroup>> {
+            observeFailure?.let { exception ->
+                return flow { throw exception }
+            }
+            return groups.map { savedGroups -> savedGroups.filter { it.endpointKey == endpointKey } }
+        }
 
         override suspend fun saveGroup(
             endpointKey: String,
             name: String,
             playerIds: List<String>
         ): SavedLmsPlayerGroup {
+            saveFailure?.let { throw it }
             val group = SavedLmsPlayerGroup(
                 id = "group-${groups.value.size + 1}",
                 endpointKey = endpointKey,
@@ -2424,6 +2926,7 @@ class ConnectionViewModelTest {
         }
 
         override suspend fun removeGroup(endpointKey: String, groupId: String): Boolean {
+            removeFailure?.let { throw it }
             val group = groups.value.firstOrNull {
                 it.id == groupId && it.endpointKey == endpointKey
             } ?: return false
