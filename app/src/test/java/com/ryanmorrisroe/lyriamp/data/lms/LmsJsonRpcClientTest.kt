@@ -168,6 +168,44 @@ class LmsJsonRpcClientTest {
     }
 
     @Test
+    fun rejectsMalformedPlayerListsSyncGroupsAndQueuePages() {
+        val responses = listOf(
+            """{"id":1,"result":{}}""",
+            """{"id":1,"result":{"players_loop":[{}]}}""",
+            """{"id":1,"result":{"count":1,"syncgroups_loop":[{}]}}""",
+            """{"id":1,"result":{"playlist_tracks":1}}""",
+            """{"id":1,"result":{"playlist_tracks":1,"playlist_loop":[]}}"""
+        )
+        var responseIndex = 0
+        val client = HttpClient(MockEngine {
+            respondJson(responses[responseIndex++])
+        })
+
+        try {
+            val gateway = LmsJsonRpcClient(client)
+            val connection = LmsServerConnection("lms.local")
+
+            assertThrows(LmsProtocolException::class.java) {
+                runBlocking { gateway.getPlayers(connection) }
+            }
+            assertThrows(LmsProtocolException::class.java) {
+                runBlocking { gateway.getPlayers(connection) }
+            }
+            assertThrows(LmsProtocolException::class.java) {
+                runBlocking { gateway.getSyncGroups(connection) }
+            }
+            assertThrows(LmsProtocolException::class.java) {
+                runBlocking { gateway.getPlayerQueue(connection, "player", 0, 1) }
+            }
+            assertThrows(LmsProtocolException::class.java) {
+                runBlocking { gateway.getPlayerQueue(connection, "player", 0, 1) }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun readsBoundedAlbumPagesWithFiltersAndArtwork() = runBlocking {
         var capturedRequest: HttpRequestData? = null
         val client = HttpClient(MockEngine { request ->
