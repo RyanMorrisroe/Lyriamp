@@ -896,6 +896,8 @@ class NowPlayingScreenTest {
                 }
             }
 
+            compose.onNodeWithTag("journey-compact-previous").assertDoesNotExist()
+            compose.onNodeWithText("STOP 1 OF 2", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag(
                 "journey-next-stop-button",
                 useUnmergedTree = true
@@ -911,6 +913,16 @@ class NowPlayingScreenTest {
                 "journey-next-stop-value",
                 useUnmergedTree = true
             ).assertTextContains("Route complete")
+            compose.onNodeWithText("STOP 2 OF 2", useUnmergedTree = true).assertIsDisplayed()
+
+            compose.onNodeWithTag("journey-compact-previous")
+                .assertTextContains("Living Room")
+                .performClick()
+            compose.waitUntil(5_000) {
+                fixture.repository.state.value.activeRun?.currentStopIndex == 0 &&
+                    !fixture.coordinator.state.value.isBusy
+            }
+            compose.onNodeWithTag("journey-expand").assertIsDisplayed()
         } finally {
             fixture.close()
         }
@@ -969,8 +981,10 @@ class NowPlayingScreenTest {
                 .assertTextContains("Bedroom")
             compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
                 .assertTextContains("Kitchen (offline)")
-            compose.onNodeWithTag("journey-compact-previous").assertIsNotEnabled()
-            compose.onNodeWithTag("journey-compact-next").assertIsNotEnabled()
+            compose.onNodeWithTag("journey-compact-previous")
+                .assertTextContains("Living Room (offline)")
+                .assertIsNotEnabled()
+            compose.onNodeWithTag("journey-next-stop-button").assertIsNotEnabled()
 
             compose.onNodeWithTag("journey-expand").performClick()
             compose.onNodeWithTag("journey-stop-0", useUnmergedTree = true).assertIsNotEnabled()
@@ -1045,7 +1059,7 @@ class NowPlayingScreenTest {
 
             compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
                 .assertTextContains("Kitchen speakers (partially offline)")
-            compose.onNodeWithTag("journey-compact-next").assertIsEnabled()
+            compose.onNodeWithTag("journey-next-stop-button").assertIsEnabled()
             compose.onNodeWithTag("journey-expand").performClick()
             compose.onNodeWithTag("journey-stop-1", useUnmergedTree = true).assertIsEnabled()
         } finally {
@@ -1110,7 +1124,7 @@ class NowPlayingScreenTest {
 
             compose.onNodeWithTag("journey-next-stop-value", useUnmergedTree = true)
                 .assertTextContains("Kitchen speakers (offline)")
-            compose.onNodeWithTag("journey-compact-next").assertIsNotEnabled()
+            compose.onNodeWithTag("journey-next-stop-button").assertIsNotEnabled()
             compose.onNodeWithTag("journey-expand").performClick()
             compose.onNodeWithTag("journey-stop-1", useUnmergedTree = true).assertIsNotEnabled()
         } finally {
@@ -1271,6 +1285,7 @@ class NowPlayingScreenTest {
             val group = syncGroups.firstOrNull { leaderPlayerId in it }
                 ?: mutableListOf(leaderPlayerId).also(syncGroups::add)
             if (memberPlayerId !in group) group += memberPlayerId
+            stoppedPlayers.remove(memberPlayerId)
         }
 
         override suspend fun unsyncPlayer(connection: LmsServerConnection, playerId: String) {

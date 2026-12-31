@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyriamp — compact journey controls</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #101015;
+      color: #f7f4f4;
+      --muted: #aaa4ad;
+      --line: #39343d;
+      --accent: #e6b487;
+      --accent-strong: #f2c99e;
+      --screen: #19171c;
+      --panel: #242127;
+      --green: #8fc19b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      background: radial-gradient(ellipse at 50% 0, #44352d36, transparent 42%), #101015;
+    }
+    .page { max-width: 1190px; margin: auto; padding: 34px 28px 58px; }
+    .eyebrow { color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(29px, 4vw, 42px); letter-spacing: -.05em; }
+    .intro { max-width: 760px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .note { display: inline-flex; align-items: center; gap: 8px; margin-top: 15px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 9px; color: #c9c2c3; font-size: 10px; }
+    .note::before { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
+    .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 34px; align-items: start; }
+    .option { min-width: 0; }
+    .option-heading { display: flex; align-items: baseline; gap: 9px; margin-bottom: 5px; }
+    .option-heading span { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+    h2 { margin: 0; font-size: 17px; letter-spacing: -.03em; }
+    .description { min-height: 50px; margin: 0 0 12px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .phone { overflow: hidden; max-width: 360px; min-height: 425px; margin: auto; border: 1px solid #514951; border-radius: 28px; background: var(--screen); box-shadow: 0 22px 60px #0008, inset 0 0 0 4px #211e24; }
+    .status { display: flex; height: 39px; justify-content: space-between; align-items: end; padding: 0 21px 7px; font-size: 10px; font-weight: 700; }
+    .screen { padding: 0 17px 18px; }
+    .top { display: flex; height: 44px; align-items: center; justify-content: space-between; }
+    .screen-title { display: flex; align-items: center; gap: 8px; color: #e9e1e3; font-size: 12px; font-weight: 750; }
+    .back { color: var(--accent); font-size: 21px; line-height: 1; }
+    .room-pill { max-width: 150px; overflow: hidden; padding: 6px 9px; border: 1px solid #554944; border-radius: 999px; background: #282220; color: #f0dfd3; font-size: 8px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .room-pill::before { display: inline-block; width: 5px; height: 5px; margin: 0 5px 1px 0; border-radius: 50%; background: var(--green); content: ""; }
+    .art { width: min(100%, 160px); aspect-ratio: 1; margin: 4px auto 11px; border-radius: 15px; background: radial-gradient(ellipse at 68% 30%, #e8bf9a 0 9%, transparent 9.5%), radial-gradient(ellipse at 64% 38%, #b07768 0 21%, transparent 21.5%), linear-gradient(145deg, #d7a47a 0 25%, #945e5b 26% 48%, #423c4a 49% 70%, #222b35 100%); box-shadow: 0 14px 30px #0006; }
+    .metadata { text-align: center; }
+    .track-title { margin: 0; font-size: 17px; font-weight: 750; letter-spacing: -.04em; }
+    .track-artist { margin-top: 3px; color: #d0c4c6; font-size: 10px; }
+    .journey { margin-top: 13px; padding: 11px; border: 1px solid #3e3740; border-radius: 14px; background: var(--panel); }
+    .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .journey-title { color: #e8ddd7; font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .journey-name { overflow: hidden; margin-top: 4px; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .chevron { color: var(--accent); font-size: 17px; line-height: 1; }
+    .label { color: var(--muted); font-size: 7px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .current-value { margin-top: 3px; color: #c9c2c3; font-size: 10px; font-weight: 600; }
+    .prominent-layout { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.35fr); gap: 10px; align-items: center; margin-top: 12px; }
+    .current-block { padding: 8px 9px; border-left: 2px solid #68616a; }
+    .next-block { min-width: 0; padding: 10px; border: 1px solid #655044; border-radius: 11px; background: #2b2524; }
+    .next-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+    .next-value { overflow: hidden; color: var(--accent-strong); font-size: 16px; font-weight: 800; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
+    .progress { height: 3px; margin-top: 10px; overflow: hidden; border-radius: 99px; background: #4a444d; }
+    .progress span { display: block; width: 40%; height: 100%; background: var(--accent); }
+    .controls { display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+    .previous-pill { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid #514951; border-radius: 999px; color: #d5cdd4; font-size: 9px; font-weight: 650; white-space: nowrap; }
+    .previous-pill .arrow { color: var(--accent); font-size: 15px; line-height: 1; }
+    .stop-count { color: #938b95; font-size: 8px; font-weight: 750; letter-spacing: .08em; white-space: nowrap; }
+    .controls-icon { justify-content: flex-start; gap: 10px; }
+    .previous-icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid #514951; border-radius: 50%; color: var(--accent-strong); font-size: 17px; line-height: 1; }
+    .control-meta { display: grid; gap: 2px; margin-left: auto; text-align: right; }
+    .control-meta .stop-count { font-size: 8px; }
+    .control-meta .helper { color: #938b95; font-size: 8px; }
+    .controls-none { justify-content: center; color: #938b95; font-size: 8px; }
+    .takeaway { min-height: 48px; margin: 11px 2px 0; color: #bbb4bc; font-size: 10px; line-height: 1.55; }
+    .takeaway strong { color: var(--accent-strong); }
+    .recommendation { max-width: 900px; margin: 31px auto 0; padding: 14px 16px; border: 1px solid #51443c; border-radius: 12px; background: #211d1e; color: #d8cfd1; font-size: 12px; line-height: 1.6; }
+    .recommendation strong { color: var(--accent-strong); }
+    @media (max-width: 900px) {
+      .options { grid-template-columns: 1fr; gap: 28px; }
+      .description, .takeaway { min-height: 0; }
+      .phone { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Lyriamp · Now Playing</div>
+    <h1>One next action. A cleaner footer.</h1>
+    <p class="intro">The highlighted “Next stop” card stays the single forward action. These three collapsed-card options show different ways to keep or remove the separate previous control, without repeating Next.</p>
+    <div class="note">Visual concepts only · no app code or behavior changed</div>
+
+    <div class="options">
+      <section class="option">
+        <div class="option-heading"><span>01</span><h2>Labeled previous</h2></div>
+        <p class="description">A small, familiar text pill makes the remaining action explicit. Route position sits opposite it, with no second forward arrow.</p>
+        <div class="phone" aria-label="Now Playing with a labeled previous stop control and no duplicate next button">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><div class="screen-title"><span class="back">‹</span>Now Playing</div><div class="room-pill">Living Room</div></div>
+            <div class="art"></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div></div>
+            <section class="journey">
+              <div class="journey-head"><div><div class="journey-title">Journey · On</div><div class="journey-name">The evening loop</div></div><span class="chevron">›</span></div>
+              <div class="prominent-layout">
+                <div class="current-block"><div class="label">Now playing</div><div class="current-value">Living Room</div></div>
+                <div class="next-block"><div class="label">Next stop</div><div class="next-line"><strong class="next-value">Kitchen</strong><span class="chevron">→</span></div></div>
+              </div>
+              <div class="progress"><span></span></div>
+              <div class="controls"><span class="previous-pill"><span class="arrow">‹</span>Office</span><span class="stop-count">STOP 2 OF 5</span></div>
+            </section>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Reads as:</strong> only Kitchen advances the journey; Previous is still easy to find and understand.</p>
+      </section>
+
+      <section class="option">
+        <div class="option-heading"><span>02</span><h2>Quiet icon + progress</h2></div>
+        <p class="description">Keep a single back affordance, but lower its visual weight and let the route count do the labeling.</p>
+        <div class="phone" aria-label="Now Playing with one understated previous icon and a journey progress label">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><div class="screen-title"><span class="back">‹</span>Now Playing</div><div class="room-pill">Living Room</div></div>
+            <div class="art"></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div></div>
+            <section class="journey">
+              <div class="journey-head"><div><div class="journey-title">Journey · On</div><div class="journey-name">The evening loop</div></div><span class="chevron">›</span></div>
+              <div class="prominent-layout">
+                <div class="current-block"><div class="label">Now playing</div><div class="current-value">Living Room</div></div>
+                <div class="next-block"><div class="label">Next stop</div><div class="next-line"><strong class="next-value">Kitchen</strong><span class="chevron">→</span></div></div>
+              </div>
+              <div class="progress"><span></span></div>
+              <div class="controls controls-icon"><span class="previous-icon">‹</span><div class="control-meta"><span class="helper">Previous stop</span><span class="stop-count">STOP 2 OF 5</span></div></div>
+            </section>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Reads as:</strong> understated transport control. Cleaner and shorter, though the icon relies more on familiarity.</p>
+      </section>
+
+      <section class="option">
+        <div class="option-heading"><span>03</span><h2>No footer controls</h2></div>
+        <p class="description">Remove the whole arrow row. The highlighted next stop remains the only compact action; previous is available when the journey is opened.</p>
+        <div class="phone" aria-label="Now Playing with no bottom journey controls and only the highlighted next stop action">
+          <div class="status"><span>9:41</span><span>◈ ▰</span></div>
+          <div class="screen">
+            <div class="top"><div class="screen-title"><span class="back">‹</span>Now Playing</div><div class="room-pill">Living Room</div></div>
+            <div class="art"></div>
+            <div class="metadata"><h3 class="track-title">Weightless</h3><div class="track-artist">Arlo Parks</div></div>
+            <section class="journey">
+              <div class="journey-head"><div><div class="journey-title">Journey · On</div><div class="journey-name">The evening loop</div></div><span class="chevron">›</span></div>
+              <div class="prominent-layout">
+                <div class="current-block"><div class="label">Now playing</div><div class="current-value">Living Room</div></div>
+                <div class="next-block"><div class="label">Next stop</div><div class="next-line"><strong class="next-value">Kitchen</strong><span class="chevron">→</span></div></div>
+              </div>
+              <div class="progress"><span></span></div>
+              <div class="controls controls-none">Open journey for route controls</div>
+            </section>
+          </div>
+        </div>
+        <p class="takeaway"><strong>Reads as:</strong> cleanest and shortest. Trade-off: going to the previous stop takes an extra tap.</p>
+      </section>
+    </div>
+
+    <p class="recommendation"><strong>Starting point:</strong> Option 01 keeps both one-tap directions while removing only the duplicate forward button. Option 03 is the most minimal if preserving one-tap Previous is not important.</p>
+  </main>
+</body>
+</html>
