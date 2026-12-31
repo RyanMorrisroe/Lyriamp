@@ -1,6 +1,7 @@
 package com.ryanmorrisroe.lyriamp.feature.player
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -111,6 +113,47 @@ class NowPlayingScreenTest {
             up()
         }
         compose.runOnIdle { assertEquals(1, dismissals) }
+    }
+
+    @Test
+    fun volumeSliderStartsCollapsedAndMuteRemainsAvailable() {
+        val remote = FakePlayerRemoteGateway()
+        val viewModel = connectedViewModel(compose, remote)
+
+        compose.setContent {
+            LyriampTheme(dynamicColor = false) {
+                NowPlayingScreen(
+                    player = null,
+                    connectionViewModel = viewModel,
+                    onBack = {},
+                    onOpenPlayers = {},
+                    onAddToQueue = {},
+                    onOpenQueue = {},
+                    onOpenArtist = {},
+                    onOpenAlbum = {}
+                )
+            }
+        }
+
+        compose.waitUntil(5_000) { viewModel.uiState.value.playerMixerState != null }
+        compose.onNodeWithTag("now-playing-volume-slider").assertDoesNotExist()
+        val muteButton = compose.onNodeWithContentDescription("Mute volume").performScrollTo()
+        muteButton.assertIsDisplayed()
+        muteButton.performClick()
+        compose.waitUntil(5_000) {
+            remote.sentCommands.contains(LmsPlayerCommand.SetMuted(true))
+        }
+
+        compose.onNodeWithContentDescription("Expand volume slider").performClick()
+        val slider = compose.onNodeWithTag("now-playing-volume-slider").performScrollTo()
+        slider.assertIsDisplayed()
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+            assertTrue(setProgress(65f))
+        }
+        slider.assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Collapse volume slider").performClick()
+        compose.onNodeWithTag("now-playing-volume-slider").assertDoesNotExist()
     }
 
     @Test
@@ -1247,6 +1290,7 @@ class NowPlayingScreenTest {
         val moves = CopyOnWriteArrayList<Pair<Int, Int>>()
         val jumps = CopyOnWriteArrayList<Int>()
         val stoppedPlayers = CopyOnWriteArrayList<String>()
+        val sentCommands = CopyOnWriteArrayList<LmsPlayerCommand>()
         private val syncGroups = mutableListOf<MutableList<String>>()
         private var currentIndex = 0
 
@@ -1350,6 +1394,7 @@ class NowPlayingScreenTest {
             playerId: String,
             command: LmsPlayerCommand
         ) {
+            sentCommands += command
             when (command) {
                 is LmsPlayerCommand.JumpTo -> {
                     jumps += command.playlistIndex
