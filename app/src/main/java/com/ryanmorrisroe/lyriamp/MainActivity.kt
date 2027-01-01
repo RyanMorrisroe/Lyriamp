@@ -22,6 +22,7 @@ import com.ryanmorrisroe.lyriamp.logging.AppLogTags
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.library.HomeViewModel
 import com.ryanmorrisroe.lyriamp.feature.library.LibraryViewModel
+import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverManagementViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.DisplayPreferencesViewModel
 import com.ryanmorrisroe.lyriamp.feature.settings.LoggingSettingsViewModel
 import com.ryanmorrisroe.lyriamp.data.persistence.Appearance
@@ -72,6 +73,14 @@ class MainActivity : ComponentActivity() {
             app.libraryGateway,
             app.activePlayerStore,
             app.homePreferencesRepository
+        )
+    }
+    private val receiverManagementViewModel: ReceiverManagementViewModel by viewModels {
+        val app = application as LyriampApplication
+        ReceiverManagementViewModel.Factory(
+            app.receiverRepository,
+            app.receiverControllerRegistry,
+            app.receiverHandoffCoordinator
         )
     }
 
@@ -145,7 +154,10 @@ class MainActivity : ComponentActivity() {
                     homeViewModel = homeViewModel,
                     mediaPlayer = player,
                     lastSessionRepository = (application as LyriampApplication).lastSessionRepository,
-                    journeyCoordinator = (application as LyriampApplication).journeyCoordinator
+                    journeyCoordinator = (application as LyriampApplication).journeyCoordinator,
+                    receiverManagementViewModel = receiverManagementViewModel,
+                    receiverHandoffCoordinator =
+                        (application as LyriampApplication).receiverHandoffCoordinator
                 )
             }
         }

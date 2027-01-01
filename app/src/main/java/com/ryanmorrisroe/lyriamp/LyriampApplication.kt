@@ -13,6 +13,9 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsJsonRpcClient
 import com.ryanmorrisroe.lyriamp.data.lms.LmsLibraryGateway
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerDirectory
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerRemoteGateway
+import com.ryanmorrisroe.lyriamp.data.receiver.OnkyoEiscpController
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverControllerRegistry
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
 import com.ryanmorrisroe.lyriamp.data.persistence.AndroidKeystoreCredentialCipher
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreSavedServerRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreLastSessionRepository
@@ -29,6 +32,9 @@ import com.ryanmorrisroe.lyriamp.data.persistence.loggingSettingsDataStore
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.SavedServerRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.DataStoreReceiverRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.ReceiverRepository
+import com.ryanmorrisroe.lyriamp.data.persistence.receiverDataStore
 import com.ryanmorrisroe.lyriamp.data.persistence.savedServerDataStore
 import com.ryanmorrisroe.lyriamp.logging.AppLog
 import com.ryanmorrisroe.lyriamp.logging.AppLogTags
@@ -45,6 +51,20 @@ import kotlinx.coroutines.launch
 class LyriampApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val activePlayerStore = LmsActivePlayerStore()
+    val receiverRepository: ReceiverRepository by lazy {
+        DataStoreReceiverRepository(applicationContext.receiverDataStore)
+    }
+    val receiverControllerRegistry by lazy {
+        ReceiverControllerRegistry(listOf(OnkyoEiscpController()))
+    }
+    val receiverHandoffCoordinator by lazy {
+        ReceiverHandoffCoordinator(
+            activePlayerStore = activePlayerStore,
+            receiverRepository = receiverRepository,
+            controllerRegistry = receiverControllerRegistry,
+            scope = applicationScope
+        )
+    }
     val artworkImageLoader: ImageLoader by lazy {
         ImageLoader.Builder(applicationContext)
             .memoryCache {
@@ -110,6 +130,7 @@ class LyriampApplication : Application() {
         super.onCreate()
         val isDebugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         AppLog.initialize(noBackupFilesDir, isDebugBuild)
+        receiverHandoffCoordinator
         applicationScope.launch {
             try {
                 AppLog.initializeSettings(loggingSettingsRepository.observe().first())

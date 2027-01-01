@@ -78,6 +78,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
+import com.ryanmorrisroe.lyriamp.ui.glyph.ReceiverGlyphIcon
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -438,9 +440,16 @@ fun PlayerSelectionScreen(
     viewModel: ConnectionViewModel,
     onPlayerSelected: (LmsPlayer) -> Unit,
     onBack: () -> Unit,
-    onChangeServer: () -> Unit
+    onChangeServer: () -> Unit,
+    onManageReceivers: () -> Unit = {},
+    onAssignReceiver: (String) -> Unit = {},
+    receiverHandoffCoordinator: ReceiverHandoffCoordinator? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val receiverHandoffState = receiverHandoffCoordinator
+        ?.state
+        ?.collectAsStateWithLifecycle()
+        ?.value
     LaunchedEffect(state.activeConnection, state.players) {
         if (state.activeConnection != null && state.players.any(LmsPlayer::connected)) {
             while (true) {
@@ -503,7 +512,12 @@ fun PlayerSelectionScreen(
                         }
                     }
                 },
-                actions = { TextButton(onClick = onChangeServer) { Text("Servers") } }
+                actions = {
+                    Row {
+                        TextButton(onClick = onChangeServer) { Text("Servers") }
+                        TextButton(onClick = onManageReceivers) { Text("Receivers") }
+                    }
+                }
             )
         }
     ) { contentPadding ->
@@ -846,6 +860,14 @@ fun PlayerSelectionScreen(
                         Text("Build a room group")
                     }
                 }
+                item {
+                    OutlinedButton(
+                        onClick = onManageReceivers,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Manage receivers")
+                    }
+                }
                 stickyHeader {
                     val dropTargetModifier = if (isDraggingOverSelection) {
                         Modifier.border(
@@ -1033,8 +1055,24 @@ fun PlayerSelectionScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            IconButton(
+                                onClick = { onAssignReceiver(player.id) },
+                                enabled = !state.isApplyingPlayerSelection &&
+                                    !state.isTransferringPlayback,
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Assign receiver to ${player.name}"
+                                }
+                            ) {
+                                ReceiverGlyphIcon(
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
+                }
+                receiverHandoffState?.errorMessage?.let { message ->
+                    item { Text(message, color = MaterialTheme.colorScheme.error) }
                 }
                 state.playerGroupErrorMessage?.let { message ->
                     item { Text(message, color = MaterialTheme.colorScheme.error) }

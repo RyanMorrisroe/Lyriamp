@@ -23,6 +23,7 @@ Lyriamp is a native Android remote controller for [Lyrion Music Server (LMS)](ht
 - View current track title, artist, album, playback position, and duration.
 - Open a full-screen Now Playing view with artwork, seek, transport, volume, shuffle, repeat, and an Up next preview. Swipe the player strip up or tap the track artwork to open it.
 - Move playback from Now Playing to an individual player or saved group, or use Multiroom to add connected rooms and remove rooms from the current group (removed rooms stop playing).
+- Configure a networked receiver separately and assign it to an LMS player; player, group, and journey changes select the assigned input and wake it from standby when possible. If Lyriamp switches an already-on receiver to its assigned input, it restores the prior input when leaving that assignment.
 - Create per-server Journeys through individual players and saved groups, start only from an exact route destination, jump to a future stop, and toggle journey mode without losing progress. Now Playing offers named stop controls; Media3 exposes separate named journey actions where the system surface supports them.
 - Remove rooms from the Players screen to separate them from group control without stopping playback or changing their queues.
 - Open the current artist's albums or album's tracks from the player; unmatched or ambiguous metadata opens global Library search.
@@ -56,12 +57,21 @@ No LMS version compatibility matrix has been published yet. A reachable LMS serv
 
 The app does not scan for servers. IPv4, hostnames, and IPv6 addresses can be entered manually.
 
+## Onkyo Receiver Control
+
+Open **Receivers** from Players or Settings to add a receiver by its manually entered IP address, choose its type, probe reachability, and assign it to an LMS player. Receiver types come from the registered controller drivers; Onkyo is the only available type in v1. The receiver is prepared when that player (or a group/journey containing it) is selected. A small receiver-shaped button beside the destination name in Now Playing can retry activation, including after last-session restore. Its color highlights when the receiver is on, is muted in standby, and is neutral if its power state is unknown. Lyriamp checks power state on Now Playing/destination entry and after receiver actions; it does not poll continuously.
+
+V1 supports Onkyo eISCP on the Main zone and default TCP port `60128`; it does not discover receivers or retrieve a model-specific input list. The assignment screen offers common Onkyo input-code suggestions and still permits a custom two-character code and display name. Suggestions may not exist on a particular receiver, and labels can vary by model, so confirm the code against the receiver documentation. Enable **Network Standby** on the receiver if Lyriamp should wake it from standby.
+
+Lyriamp never powers down a receiver that it found already on. It records receivers it successfully woke and only attempts standby for those receivers when leaving their destination, removing their assignment, clearing the active selection, or disconnecting. For a receiver already on, Lyriamp saves its selected input before switching; it restores that input when the player leaves or is unassigned. If the receiver does not report its current input, Lyriamp proceeds with the assigned input and records a sanitized diagnostic, but cannot restore an unreadable input later. Receiver-control failures are reported separately and do not undo a successful LMS player selection. Lyriamp sends remote commands only; audio continues to be rendered by LMS players.
+
 ## Network and Credential Security
 
 - HTTPS is preferred when the LMS server supports it.
 - HTTP is unencrypted. Basic authentication over HTTP does not protect the username or password in transit; only use it on a trusted network.
 - The Android network security configuration currently permits cleartext traffic to support manually selected HTTP connections. The connection screen warns when HTTP is selected.
-- Saved usernames and passwords are encrypted at rest using an Android Keystore AES-GCM key. Saved-server preferences are excluded from cloud backup and device transfer. The app does not automatically discover or contact servers other than the address entered by the user.
+- Saved usernames and passwords are encrypted at rest using an Android Keystore AES-GCM key. Saved-server and receiver preferences are excluded from cloud backup and device transfer. The app does not automatically discover or contact LMS servers or receivers; it uses only addresses entered by the user.
+- Onkyo eISCP control uses a local TCP connection to the manually configured receiver address. Use it on a trusted local network.
 - Artwork is requested from the selected LMS server using its HTTP authentication header when the image is served by that same origin. Credentials are not added to artwork URLs or sent to external artwork hosts.
 - On API 37, Android's local-network permission is requested before connecting. Denying it prevents local LMS connections.
 
@@ -82,7 +92,7 @@ Tag-triggered releases accept stable `vMAJOR.MINOR.PATCH` tags. The tag supplies
 
 ## Tests and Coverage
 
-Local JVM tests cover LMS JSON-RPC and library paging/search/play-now mapping, browse/session restoration state, connection behavior, and saved-server persistence. They do not require a device or emulator.
+Local JVM tests cover LMS JSON-RPC and library paging/search/play-now mapping, browse/session restoration state, connection behavior, receiver protocol and handoff behavior, and saved-server/receiver persistence. They do not require a device or emulator.
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:testReleaseUnitTest
@@ -102,7 +112,7 @@ The unfiltered app report is at `app/build/reports/kover/htmlDebug/index.html`; 
 
 The core gate includes LMS data logic, persistence repositories (excluding the Android Keystore adapter), connection and library ViewModels, and library paging. Compose screens, app/navigation wiring, and platform adapters are outside this JVM coverage gate; they remain visible in the full report and need appropriate UI or platform-level checks. Aim as close to 100% as practical for behavior-bearing core code, using tests that verify outcomes and meaningful edge cases rather than merely executing lines.
 
-The instrumented tests include an app-context smoke test and library layout, display-settings, and large-library paging checks. The full suite runs in GitHub Actions on an API 36 managed device. Run it locally with Gradle's managed emulator or use a connected API 36+ device:
+The instrumented tests include an app-context smoke test, receiver creation/probe/edit and assignment-conflict flows, the Now Playing receiver action, and library layout, display-settings, and large-library paging checks. The full suite runs in GitHub Actions on an API 36 managed device. Run it locally with Gradle's managed emulator or use a connected API 36+ device:
 
 ```powershell
 .\gradlew.bat :app:ciDeviceDebugAndroidTest
@@ -124,6 +134,7 @@ To make both jobs required PR gates, add `Android CI / Build and test` and `Andr
 
 - `app/src/main/java/.../data/lms/` - LMS JSON-RPC, player models, and command mapping.
 - `app/src/main/java/.../data/persistence/` - saved server profiles, encrypted credentials, and endpoint-scoped player-group and journey data.
+- `app/src/main/java/.../data/receiver/` - brand-neutral receiver contracts, handoff coordination, and the Onkyo eISCP adapter.
 - `app/src/main/java/.../feature/connection/` - connection and player-control UI/ViewModel.
 - `app/src/main/java/.../feature/library/` - LMS library navigation, paged search/browsing, and connected player controls.
 - `app/src/main/java/.../feature/player/` - full-screen Now Playing and queue management.

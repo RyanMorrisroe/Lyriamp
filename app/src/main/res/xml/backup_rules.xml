@@ -7,4 +7,5 @@
 -->
 <full-backup-content>
    <exclude domain="file" path="datastore/saved_servers.preferences_pb" />
+   <exclude domain="file" path="datastore/receivers.preferences_pb" />
 </full-backup-content>
