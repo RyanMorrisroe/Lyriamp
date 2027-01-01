@@ -113,6 +113,7 @@ kover {
                 includes {
                     classes(
                         "com.ryanmorrisroe.lyriamp.data.lms.*",
+                        "com.ryanmorrisroe.lyriamp.data.receiver.*",
                         "com.ryanmorrisroe.lyriamp.data.persistence.*",
                         "com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel",
                         "com.ryanmorrisroe.lyriamp.feature.library.HomeViewModel*",
@@ -124,7 +125,10 @@ kover {
                     )
                 }
                 excludes {
-                    classes("com.ryanmorrisroe.lyriamp.data.persistence.AndroidKeystoreCredentialCipher*")
+                    classes(
+                        "com.ryanmorrisroe.lyriamp.data.persistence.AndroidKeystoreCredentialCipher*",
+                        "com.ryanmorrisroe.lyriamp.data.receiver.SocketEiscpTransport*"
+                    )
                 }
             }
             verify {

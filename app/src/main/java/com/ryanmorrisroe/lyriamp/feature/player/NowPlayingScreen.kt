@@ -34,6 +34,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,10 +78,13 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyNowPlayingCard
+import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverManagementViewModel
 import com.ryanmorrisroe.lyriamp.ui.artwork.LmsArtworkImage
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
+import com.ryanmorrisroe.lyriamp.ui.glyph.PowerGlyphIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -94,9 +99,19 @@ fun NowPlayingScreen(
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (String) -> Unit,
     journeyCoordinator: JourneyCoordinator? = null,
-    onOpenJourneys: () -> Unit = {}
+    onOpenJourneys: () -> Unit = {},
+    receiverManagementViewModel: ReceiverManagementViewModel? = null,
+    receiverHandoffCoordinator: ReceiverHandoffCoordinator? = null
 ) {
     val connectionState by connectionViewModel.uiState.collectAsStateWithLifecycle()
+    val receiverState = receiverManagementViewModel
+        ?.uiState
+        ?.collectAsStateWithLifecycle()
+        ?.value
+    val receiverHandoffState = receiverHandoffCoordinator
+        ?.state
+        ?.collectAsStateWithLifecycle()
+        ?.value
     val status = connectionState.playerStatus
     LaunchedEffect(connectionState.activeConnection, connectionState.selectedPlayerId) {
         if (connectionState.activeConnection != null && connectionState.selectedPlayerId != null) {
@@ -137,6 +152,9 @@ fun NowPlayingScreen(
         ?.name
         ?.takeIf(String::isNotBlank)
     val selectedPlayerCount = connectionState.selectedPlayerIds.size
+    val hasAssignedReceiver = receiverState?.assignments?.any {
+        it.playerId in connectionState.selectedPlayerIds
+    } == true
     val currentDestinationLabel = if (selectedPlayerCount > 1) {
         "$selectedPlayerCount players"
     } else {
@@ -152,10 +170,21 @@ fun NowPlayingScreen(
         }
     }
     val scrollState = rememberScrollState()
+    val receiverSnackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(receiverHandoffState?.revision) {
+        receiverHandoffState?.let { state ->
+            if (!state.isBusy) {
+                (state.errorMessage ?: state.statusMessage)?.let {
+                    receiverSnackbarHostState.showSnackbar(it)
+                }
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(receiverSnackbarHostState) },
             topBar = {
                 Column {
                     TopAppBar(
@@ -198,6 +227,23 @@ fun NowPlayingScreen(
                                         modifier = Modifier.widthIn(max = 120.dp),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (hasAssignedReceiver) {
+                                IconButton(
+                                    onClick = {
+                                        receiverHandoffCoordinator?.activateCurrentDestination()
+                                    },
+                                    enabled = receiverHandoffState?.isBusy != true,
+                                    modifier = Modifier.semantics {
+                                        contentDescription =
+                                            "Power on receiver and select the assigned input"
+                                    }
+                                ) {
+                                    PowerGlyphIcon(
+                                        MaterialTheme.colorScheme.onSurface,
+                                        Modifier.size(22.dp)
                                     )
                                 }
                             }

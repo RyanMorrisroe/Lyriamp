@@ -27,7 +27,8 @@ fun SettingsScreen(
     onLookAndFeel: () -> Unit = {},
     onCustomizeHome: () -> Unit = {},
     onJourneys: () -> Unit = {},
-    onLogging: () -> Unit = {}
+    onLogging: () -> Unit = {},
+    onReceivers: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -69,6 +70,11 @@ fun SettingsScreen(
                 modifier = Modifier.clickable(onClick = onJourneys),
                 headlineContent = { Text("Journeys") },
                 supportingContent = { Text("Create and edit room routes") }
+            )
+            ListItem(
+                modifier = Modifier.clickable(onClick = onReceivers),
+                headlineContent = { Text("Receivers") },
+                supportingContent = { Text("Manage receiver profiles and player assignments") }
             )
             ListItem(
                 modifier = Modifier.clickable(onClick = onConnections),

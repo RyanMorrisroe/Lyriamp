@@ -44,6 +44,8 @@ import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionLocation
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.LastSessionSnapshot
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
+import com.ryanmorrisroe.lyriamp.data.lms.endpointKey
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionsScreen
 import com.ryanmorrisroe.lyriamp.feature.connection.PlayerSelectionScreen
@@ -55,6 +57,9 @@ import com.ryanmorrisroe.lyriamp.feature.library.HomeViewModel
 import com.ryanmorrisroe.lyriamp.feature.library.libraryLocationKey
 import com.ryanmorrisroe.lyriamp.feature.player.NowPlayingScreen
 import com.ryanmorrisroe.lyriamp.feature.player.PlayerQueueScreen
+import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverAssignmentScreen
+import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverManagementScreen
+import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverManagementViewModel
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyRoutesScreen
 import com.ryanmorrisroe.lyriamp.feature.settings.ColorSettingsScreen
 import com.ryanmorrisroe.lyriamp.feature.settings.DisplaySettingsScreen
@@ -79,11 +84,17 @@ fun LyriampAppNavigation(
     homeViewModel: HomeViewModel,
     mediaPlayer: Player?,
     lastSessionRepository: LastSessionRepository,
-    journeyCoordinator: JourneyCoordinator
+    journeyCoordinator: JourneyCoordinator,
+    receiverManagementViewModel: ReceiverManagementViewModel,
+    receiverHandoffCoordinator: ReceiverHandoffCoordinator
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val connectionState by connectionViewModel.uiState.collectAsStateWithLifecycle()
+    val receiverEndpointKey = connectionState.activeConnection?.endpointKey()
+    LaunchedEffect(receiverEndpointKey) {
+        receiverManagementViewModel.observeEndpoint(receiverEndpointKey)
+    }
     var pendingRestore by remember { mutableStateOf<LastSessionSnapshot?>(null) }
     var recoverySnapshot by remember { mutableStateOf<LastSessionSnapshot?>(null) }
     val sessionSaves = remember { Channel<LastSessionSnapshot>(Channel.CONFLATED) }
@@ -129,6 +140,13 @@ fun LyriampAppNavigation(
             popUpTo(navController.graph.id) { inclusive = true }
             launchSingleTop = true
         }
+    }
+
+    fun openReceiverAssignment(playerId: String?, receiverId: String?) {
+        navController.navigate(
+            "$RECEIVER_ASSIGNMENT_BASE?playerId=${Uri.encode(playerId.orEmpty())}" +
+                "&receiverId=${Uri.encode(receiverId.orEmpty())}"
+        )
     }
 
     fun restoreLibrary(snapshot: LastSessionSnapshot) {
@@ -361,7 +379,12 @@ fun LyriampAppNavigation(
                 onBack = {
                     if (!navController.popBackStack()) openConnections()
                 },
-                onChangeServer = ::openConnections
+                onChangeServer = ::openConnections,
+                onManageReceivers = { navController.navigate(RECEIVERS_ROUTE) },
+                onAssignReceiver = { playerId ->
+                    openReceiverAssignment(playerId, null)
+                },
+                receiverHandoffCoordinator = receiverHandoffCoordinator
             )
         }
         composable(
@@ -432,7 +455,50 @@ fun LyriampAppNavigation(
                 onLookAndFeel = { navController.navigate(LOOK_AND_FEEL_ROUTE) },
                 onLogging = { navController.navigate(LOGGING_SETTINGS_ROUTE) },
                 onCustomizeHome = { navController.navigate(HOME_CUSTOMIZATION_ROUTE) },
-                onJourneys = { navController.navigate(JOURNEY_SETTINGS_ROUTE) }
+                onJourneys = { navController.navigate(JOURNEY_SETTINGS_ROUTE) },
+                onReceivers = { navController.navigate(RECEIVERS_ROUTE) }
+            )
+        }
+        composable(RECEIVERS_ROUTE) {
+            ReceiverManagementScreen(
+                viewModel = receiverManagementViewModel,
+                endpointKey = receiverEndpointKey,
+                players = connectionState.players,
+                onBack = {
+                    if (!navController.popBackStack()) openConnections()
+                },
+                onAssignReceiver = ::openReceiverAssignment
+            )
+        }
+        composable(
+            route = RECEIVER_ASSIGNMENT_ROUTE,
+            arguments = listOf(
+                navArgument(RECEIVER_PLAYER_ID_ARGUMENT) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument(RECEIVER_ID_ARGUMENT) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
+            ReceiverAssignmentScreen(
+                viewModel = receiverManagementViewModel,
+                endpointKey = receiverEndpointKey,
+                players = connectionState.players,
+                initialPlayerId = entry.arguments
+                    ?.getString(RECEIVER_PLAYER_ID_ARGUMENT)
+                    ?.takeIf(String::isNotBlank),
+                initialReceiverId = entry.arguments
+                    ?.getString(RECEIVER_ID_ARGUMENT)
+                    ?.takeIf(String::isNotBlank),
+                onBack = {
+                    if (!navController.popBackStack()) openConnections()
+                },
+                onManageReceivers = { navController.navigate(RECEIVERS_ROUTE) }
             )
         }
         composable(LOOK_AND_FEEL_ROUTE) {
@@ -495,6 +561,8 @@ fun LyriampAppNavigation(
                 player = mediaPlayer,
                 connectionViewModel = connectionViewModel,
                 journeyCoordinator = journeyCoordinator,
+                receiverManagementViewModel = receiverManagementViewModel,
+                receiverHandoffCoordinator = receiverHandoffCoordinator,
                 onBack = { navController.popBackStack() },
                 onOpenPlayers = {
                     navController.navigate("$PLAYER_SELECTION_ROUTE?origin=now-playing")
@@ -549,6 +617,12 @@ private const val COLOR_SETTINGS_ROUTE = "settings/look-and-feel/colors"
 private const val LOGGING_SETTINGS_ROUTE = "settings/logging"
 private const val HOME_CUSTOMIZATION_ROUTE = "settings/home"
 private const val JOURNEY_SETTINGS_ROUTE = "settings/journeys"
+private const val RECEIVERS_ROUTE = "receivers"
+private const val RECEIVER_ASSIGNMENT_BASE = "receiver-assignment"
+private const val RECEIVER_PLAYER_ID_ARGUMENT = "playerId"
+private const val RECEIVER_ID_ARGUMENT = "receiverId"
+private const val RECEIVER_ASSIGNMENT_ROUTE =
+    "$RECEIVER_ASSIGNMENT_BASE?playerId={$RECEIVER_PLAYER_ID_ARGUMENT}&receiverId={$RECEIVER_ID_ARGUMENT}"
 private const val PROFILE_ID_ARGUMENT = "profileId"
 private const val EDIT_MODE_ARGUMENT = "edit"
 private const val ORIGIN_ARGUMENT = "origin"

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
 import com.ryanmorrisroe.lyriamp.data.lms.LmsConnectionGateway
 import com.ryanmorrisroe.lyriamp.data.lms.ActivePlayerSelectionOrigin
 import com.ryanmorrisroe.lyriamp.data.lms.ActiveJourneyRun
@@ -47,12 +48,19 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsServerInfo
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.lms.SavedLmsPlayerGroup
 import com.ryanmorrisroe.lyriamp.data.lms.endpointKey
+import com.ryanmorrisroe.lyriamp.data.receiver.FakeReceiverController
+import com.ryanmorrisroe.lyriamp.data.receiver.FakeReceiverRepository
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverControllerRegistry
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
+import com.ryanmorrisroe.lyriamp.data.receiver.receiverTestAssignment
+import com.ryanmorrisroe.lyriamp.data.receiver.receiverTestProfile
 import com.ryanmorrisroe.lyriamp.data.persistence.JourneyRepository
 import com.ryanmorrisroe.lyriamp.data.persistence.PlayerGroupRepository
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionUiState
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyNowPlayingCard
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyRoutesScreen
+import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverManagementViewModel
 import com.ryanmorrisroe.lyriamp.ui.theme.LyriampTheme
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +79,81 @@ import org.junit.Test
 class NowPlayingScreenTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun receiverActionAppearsForAssignedPlayerAndRunsAfterRestore() {
+        val viewModel = connectedViewModel(compose, FakePlayerRemoteGateway())
+        val receiver = receiverTestProfile()
+        val repository = FakeReceiverRepository(
+            receivers = listOf(receiver),
+            assignments = listOf(receiverTestAssignment())
+        )
+        val controller = FakeReceiverController()
+        val activePlayerStore = LmsActivePlayerStore().apply {
+            select(
+                LmsActivePlayer(
+                    connection = LmsServerConnection("lms.local"),
+                    playerId = "player-1",
+                    playerName = "Living Room",
+                    selectionOrigin = ActivePlayerSelectionOrigin.RESTORE
+                )
+            )
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val registry = ReceiverControllerRegistry(listOf(controller))
+        val handoffCoordinator = ReceiverHandoffCoordinator(
+            activePlayerStore = activePlayerStore,
+            receiverRepository = repository,
+            controllerRegistry = registry,
+            scope = scope
+        )
+        val receiverManagementViewModel =
+            ReceiverManagementViewModel(repository, registry, handoffCoordinator)
+        val receiverViewModelStore = ViewModelStore().apply {
+            put("receiver-management", receiverManagementViewModel)
+        }
+        receiverManagementViewModel.observeEndpoint("http://lms.local:9000")
+
+        try {
+            compose.waitUntil(5_000) {
+                receiverManagementViewModel.uiState.value.assignments.isNotEmpty()
+            }
+            compose.setContent {
+                LyriampTheme(dynamicColor = false) {
+                    NowPlayingScreen(
+                        player = null,
+                        connectionViewModel = viewModel,
+                        onBack = {},
+                        onOpenPlayers = {},
+                        onAddToQueue = {},
+                        onOpenQueue = {},
+                        onOpenArtist = {},
+                        onOpenAlbum = {},
+                        receiverManagementViewModel = receiverManagementViewModel,
+                        receiverHandoffCoordinator = handoffCoordinator
+                    )
+                }
+            }
+
+            val receiverAction = compose.onNodeWithContentDescription(
+                "Power on receiver and select the assigned input"
+            )
+            receiverAction.assertIsDisplayed()
+            receiverAction.performClick()
+            compose.waitUntil(5_000) {
+                controller.commands.contains("receiver-a:input-10")
+            }
+            compose.runOnIdle {
+                assertEquals(
+                    listOf("receiver-a:power-on", "receiver-a:input-10"),
+                    controller.commands
+                )
+            }
+        } finally {
+            receiverViewModelStore.clear()
+            scope.cancel()
+        }
+    }
 
     @Test
     fun downSwipeDismissesFullScreenNowPlaying() {

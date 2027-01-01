@@ -331,6 +331,7 @@ internal object AppLogTags {
     const val LIBRARY = "LmsLibrary"
     const val MEDIA = "LmsMedia"
     const val PREFERENCES = "LmsPrefs"
+    const val RECEIVER = "LmsReceiver"
 }
 
 private const val LOG_FIELD_MAX_LENGTH = 160

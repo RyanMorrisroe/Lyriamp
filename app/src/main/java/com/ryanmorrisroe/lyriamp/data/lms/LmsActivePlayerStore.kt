@@ -2,7 +2,9 @@ package com.ryanmorrisroe.lyriamp.data.lms
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.channels.Channel
 
 data class LmsActivePlayer(
     val connection: LmsServerConnection,
@@ -31,21 +33,40 @@ enum class ActivePlayerSelectionOrigin {
     RESTORE
 }
 
+data class LmsActivePlayerTransition(
+    val previous: LmsActivePlayer?,
+    val current: LmsActivePlayer?
+)
+
 class LmsActivePlayerStore {
     private val mutableActivePlayer = MutableStateFlow<LmsActivePlayer?>(null)
     val activePlayer = mutableActivePlayer.asStateFlow()
+    private val selectionEvents = Channel<LmsActivePlayerTransition>(Channel.UNLIMITED)
+    val selectionTransitions = selectionEvents.receiveAsFlow()
     private val mutablePlaybackRefreshRevision = MutableStateFlow(0L)
     val playbackRefreshRevision = mutablePlaybackRefreshRevision.asStateFlow()
+    private val selectionLock = Any()
 
     fun select(player: LmsActivePlayer) {
-        mutableActivePlayer.value = player
+        updateSelection(player)
     }
 
     fun clear() {
-        mutableActivePlayer.value = null
+        updateSelection(null)
     }
 
     fun requestPlaybackRefresh() {
         mutablePlaybackRefreshRevision.update { it + 1 }
+    }
+
+    private fun updateSelection(player: LmsActivePlayer?) {
+        synchronized(selectionLock) {
+            val previous = mutableActivePlayer.value
+            if (previous == player) return
+            mutableActivePlayer.value = player
+            check(selectionEvents.trySend(LmsActivePlayerTransition(previous, player)).isSuccess) {
+                "Player-selection event queue is unavailable."
+            }
+        }
     }
 }
