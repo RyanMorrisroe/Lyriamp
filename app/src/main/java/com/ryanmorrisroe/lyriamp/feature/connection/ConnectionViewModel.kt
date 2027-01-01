@@ -20,6 +20,7 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerDirectory
 import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueAddPosition
 import com.ryanmorrisroe.lyriamp.data.lms.LmsQueueItem
+import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackTransferFailure
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayerRemoteGateway
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlaybackTransferCoordinator
@@ -979,17 +980,24 @@ class ConnectionViewModel(
                     "player.selection_transfer_failed",
                     exception
                 )
+                val transferFailure = exception as? LmsPlaybackTransferFailure
+                val transferWasRestored = transferFailure != null &&
+                    transferFailure.rollbackFailure == null
                 var reconciled = !commandsStarted
                 if (commandsStarted && mutableUiState.value.activeConnection == connection) {
                     reconciled = try {
-                        reconcilePlayerSelectionFromLms(connection, requestedPlayerIds, sourcePlayerId)
+                        reconcilePlayerSelectionFromLms(
+                            connection,
+                            if (transferWasRestored) listOf(sourcePlayerId) else requestedPlayerIds,
+                            sourcePlayerId
+                        )
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (_: Exception) {
                         false
                     }
                 }
-                val failureReason = exception.message
+                val failureReason = (transferFailure?.transferFailure?.message ?: exception.message)
                     ?.replace('\n', ' ')
                     ?.replace('\r', ' ')
                     ?.take(180)
@@ -1000,6 +1008,10 @@ class ConnectionViewModel(
                         it.copy(
                             isTransferringPlayback = false,
                             playbackTransferErrorMessage = when {
+                                transferWasRestored ->
+                                    "Could not transfer playback: $failureReason. The original player groups were restored."
+                                transferFailure?.rollbackFailure != null ->
+                                    "Could not transfer playback: $failureReason. The original player groups could not be restored; verify the group on the server."
                                 !commandsStarted ->
                                     "Could not transfer playback: $failureReason"
                                 reconciled ->

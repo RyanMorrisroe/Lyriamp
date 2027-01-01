@@ -1,11 +1,33 @@
 package com.ryanmorrisroe.lyriamp.data.lms
 
+import com.ryanmorrisroe.lyriamp.logging.AppLog
+import com.ryanmorrisroe.lyriamp.logging.AppLogTags
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 data class LmsPlaybackTransferResult(
     val leaderPlayerId: String,
     val playerIds: List<String>
 )
+
+class LmsPlaybackTransferFailure(
+    val transferFailure: Exception,
+    val rollbackFailure: Exception?
+) : Exception(
+    if (rollbackFailure == null) {
+        "Playback transfer failed; the original player groups were restored."
+    } else {
+        "Playback transfer failed and the original player groups could not be restored."
+    },
+    transferFailure
+) {
+    init {
+        rollbackFailure?.let(::addSuppressed)
+    }
+}
 
 class LmsPlaybackTransferCoordinator(
     private val playerRemoteGateway: LmsPlayerRemoteGateway
@@ -29,6 +51,15 @@ class LmsPlaybackTransferCoordinator(
             throw LmsProtocolException("Could not verify the current playback state.")
         }
 
+        val targetPlayerIdSet = targetPlayerIds.toSet()
+        val originalDestinationGroups = syncGroups.filter { group ->
+            group.playerIds.any(targetPlayerIdSet::contains)
+        }
+        val restorationPlayerIds = (
+            sourcePlayerIds +
+                targetPlayerIds +
+                originalDestinationGroups.flatMap(LmsSyncGroup::playerIds)
+            ).toSet()
         val targetLeaderId = if (sourceLeaderId in targetPlayerIds) {
             sourceLeaderId
         } else {
@@ -37,47 +68,140 @@ class LmsPlaybackTransferCoordinator(
         val sourceOnlyPlayerIds = sourcePlayerIds.filterNot(targetPlayerIds.toSet()::contains)
         val currentGroupPlayerIds = sourcePlayerIds.toMutableSet()
 
-        if (targetLeaderId !in currentGroupPlayerIds) {
-            onCommandStarted()
-            playerRemoteGateway.syncPlayers(connection, sourceLeaderId, targetLeaderId)
-            currentGroupPlayerIds += targetLeaderId
-        }
-        targetPlayerIds.filterNot { it == targetLeaderId }.forEach { playerId ->
-            if (playerId !in currentGroupPlayerIds) {
+        var mutationStarted = false
+        var transferCommitted = false
+        try {
+            if (targetLeaderId !in currentGroupPlayerIds) {
+                mutationStarted = true
                 onCommandStarted()
-                playerRemoteGateway.syncPlayers(connection, sourceLeaderId, playerId)
-                currentGroupPlayerIds += playerId
+                playerRemoteGateway.syncPlayers(connection, sourceLeaderId, targetLeaderId)
+                currentGroupPlayerIds += targetLeaderId
             }
-        }
 
-        awaitMatchingPlayback(connection, sourceStatus, targetLeaderId)
-        val remainingSourceOnly = sourceOnlyPlayerIds.filter(currentGroupPlayerIds::contains)
-        remainingSourceOnly.filterNot { it == sourceLeaderId }.forEach { playerId ->
-            onCommandStarted()
-            playerRemoteGateway.unsyncPlayer(connection, playerId)
-            currentGroupPlayerIds.remove(playerId)
-        }
-        verifySyncGroup(
-            connection = connection,
-            expectedLeaderId = sourceLeaderId,
-            expectedPlayerIds = targetPlayerIds.toSet() + sourceLeaderId
-        )
-        if (targetLeaderId != sourceLeaderId) {
-            onCommandStarted()
-            playerRemoteGateway.unsyncPlayer(connection, sourceLeaderId)
+            targetPlayerIds.filterNot { it == targetLeaderId }.forEach { playerId ->
+                if (playerId !in currentGroupPlayerIds) {
+                    mutationStarted = true
+                    onCommandStarted()
+                    playerRemoteGateway.syncPlayers(connection, sourceLeaderId, playerId)
+                    currentGroupPlayerIds += playerId
+                }
+            }
+
+            awaitMatchingPlayback(connection, sourceStatus, targetLeaderId)
+            val remainingSourceOnly = sourceOnlyPlayerIds.filter(currentGroupPlayerIds::contains)
+            remainingSourceOnly.filterNot { it == sourceLeaderId }.forEach { playerId ->
+                mutationStarted = true
+                onCommandStarted()
+                playerRemoteGateway.unsyncPlayer(connection, playerId)
+                currentGroupPlayerIds.remove(playerId)
+            }
             verifySyncGroup(
                 connection = connection,
-                expectedLeaderId = targetLeaderId,
-                expectedPlayerIds = targetPlayerIds.toSet()
+                expectedLeaderId = sourceLeaderId,
+                expectedPlayerIds = targetPlayerIds.toSet() + sourceLeaderId
             )
-            awaitMatchingPlayback(connection, sourceStatus, targetLeaderId)
+            if (targetLeaderId != sourceLeaderId) {
+                mutationStarted = true
+                onCommandStarted()
+                playerRemoteGateway.unsyncPlayer(connection, sourceLeaderId)
+                verifySyncGroup(
+                    connection = connection,
+                    expectedLeaderId = targetLeaderId,
+                    expectedPlayerIds = targetPlayerIds.toSet()
+                )
+                awaitMatchingPlayback(connection, sourceStatus, targetLeaderId)
+            }
+            transferCommitted = true
+            sourceOnlyPlayerIds.forEach { playerId ->
+                onCommandStarted()
+                playerRemoteGateway.sendCommand(connection, playerId, LmsPlayerCommand.Stop)
+            }
+
+            return LmsPlaybackTransferResult(targetLeaderId, targetPlayerIds)
+        } catch (exception: CancellationException) {
+            if (mutationStarted && !transferCommitted) {
+                try {
+                    withContext(NonCancellable) {
+                        withTimeout(TRANSFER_ROLLBACK_TIMEOUT_MS) {
+                            restoreOriginalSyncGroups(
+                                connection = connection,
+                                originalGroups = syncGroups,
+                                affectedPlayerIds = restorationPlayerIds
+                            )
+                        }
+                    }
+                } catch (rollbackException: Exception) {
+                    exception.addSuppressed(rollbackException)
+                    AppLog.warning(
+                        AppLogTags.CONNECTION,
+                        "player.transfer.rollback_after_cancellation_failed",
+                        rollbackException
+                    )
+                }
+            }
+            throw exception
+        } catch (exception: Exception) {
+            if (!mutationStarted || transferCommitted) throw exception
+
+            val rollbackFailure = try {
+                withTimeout(TRANSFER_ROLLBACK_TIMEOUT_MS) {
+                    restoreOriginalSyncGroups(
+                        connection = connection,
+                        originalGroups = syncGroups,
+                        affectedPlayerIds = restorationPlayerIds
+                    )
+                }
+                null
+            } catch (rollbackException: Exception) {
+                rollbackException
+            }
+            throw LmsPlaybackTransferFailure(exception, rollbackFailure)
         }
-        sourceOnlyPlayerIds.forEach { playerId ->
-            onCommandStarted()
-            playerRemoteGateway.sendCommand(connection, playerId, LmsPlayerCommand.Stop)
+    }
+
+    private suspend fun restoreOriginalSyncGroups(
+        connection: LmsServerConnection,
+        originalGroups: List<LmsSyncGroup>,
+        affectedPlayerIds: Set<String>
+    ) {
+        val expectedGroups = originalGroups
+            .filter { group -> group.playerIds.any(affectedPlayerIds::contains) }
+            .map { it.playerIds.toSet() }
+            .toSet()
+        val currentGroups = playerRemoteGateway.getSyncGroups(connection)
+        val affectedCurrentGroups = currentGroups.filter { group ->
+            group.playerIds.any(affectedPlayerIds::contains)
+        }
+        if (affectedCurrentGroups.map { it.playerIds.toSet() }.toSet() == expectedGroups) return
+
+        val unexpectedPlayers = affectedCurrentGroups
+            .flatMap(LmsSyncGroup::playerIds)
+            .toSet() - affectedPlayerIds
+        if (unexpectedPlayers.isNotEmpty()) {
+            throw LmsProtocolException(
+                "Player groups changed during transfer; automatic restoration could affect other players."
+            )
         }
 
-        return LmsPlaybackTransferResult(targetLeaderId, targetPlayerIds)
+        affectedCurrentGroups
+            .flatMap(LmsSyncGroup::playerIds)
+            .distinct()
+            .forEach { playerId -> playerRemoteGateway.unsyncPlayer(connection, playerId) }
+        originalGroups
+            .filter { group -> group.playerIds.any(affectedPlayerIds::contains) }
+            .forEach { group ->
+                group.playerIds.drop(1).forEach { playerId ->
+                    playerRemoteGateway.syncPlayers(connection, group.leaderPlayerId, playerId)
+                }
+            }
+
+        val restoredGroups = playerRemoteGateway.getSyncGroups(connection)
+            .filter { group -> group.playerIds.any(affectedPlayerIds::contains) }
+            .map { it.playerIds.toSet() }
+            .toSet()
+        if (restoredGroups != expectedGroups) {
+            throw LmsProtocolException("LMS did not restore the original player groups.")
+        }
     }
 
     private suspend fun awaitMatchingPlayback(
@@ -130,5 +254,6 @@ class LmsPlaybackTransferCoordinator(
     private companion object {
         const val PLAYBACK_HANDOFF_STATUS_ATTEMPTS = 5
         const val PLAYBACK_HANDOFF_STATUS_INTERVAL_MS = 300L
+        const val TRANSFER_ROLLBACK_TIMEOUT_MS = 30_000L
     }
 }

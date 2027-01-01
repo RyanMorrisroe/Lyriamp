@@ -2238,13 +2238,66 @@ class ConnectionViewModelTest {
             viewModel.movePlaybackToPlayer("cc:dd")
             advanceUntilIdle()
 
-            assertTrue(remote.events.none { it == "unsync:aa:bb" })
+            assertTrue(remote.events.any { it == "unsync:aa:bb" })
+            assertTrue(remote.groups.isEmpty())
             assertEquals("aa:bb", viewModel.uiState.value.selectedPlayerId)
             assertEquals("aa:bb", store.activePlayer.value?.playerId)
             assertTrue(
                 viewModel.uiState.value.playbackTransferErrorMessage
                     ?.contains("The destination did not start the current playback.") == true
             )
+            assertTrue(
+                viewModel.uiState.value.playbackTransferErrorMessage
+                    ?.contains("The original player groups were restored.") == true
+            )
+        }
+    }
+
+    @Test
+    fun reportsWhenFailedTransferCannotRestoreTheOriginalGroups() {
+        runViewModelTest {
+            val players = listOf(
+                LmsPlayer("aa:bb", "Living Room", "Squeezebox", true, true),
+                LmsPlayer("cc:dd", "Bedroom", "Squeezebox", true, true)
+            )
+            val playingStatus = LmsPlayerStatus(
+                LmsPlaybackMode.PLAYING,
+                "Current track",
+                "Artist",
+                "Album",
+                24.0,
+                180.0,
+                true,
+                trackId = "track-1"
+            )
+            val remote = TransferPlayerRemoteGateway(
+                players.associate { it.id to playingStatus },
+                neverStartPlayerIds = setOf("cc:dd"),
+                failUnsyncPlayerIds = setOf("aa:bb")
+            )
+            val store = LmsActivePlayerStore()
+            val viewModel = ConnectionViewModel(
+                LmsConnectionGateway { LmsServerInfo("9.2.0", players.size) },
+                LmsPlayerDirectory { players },
+                remote,
+                store
+            )
+            viewModel.onHostChanged("lms.local")
+            viewModel.testConnection()
+            advanceUntilIdle()
+            viewModel.selectPlayer("aa:bb")
+            advanceUntilIdle()
+
+            viewModel.movePlaybackToPlayer("cc:dd")
+            advanceUntilIdle()
+
+            assertEquals("aa:bb", viewModel.uiState.value.selectedPlayerId)
+            assertEquals("aa:bb", store.activePlayer.value?.playerId)
+            assertTrue(
+                viewModel.uiState.value.playbackTransferErrorMessage
+                    ?.contains("The original player groups could not be restored; verify the group on the server.") == true
+            )
+            assertTrue(remote.groups.any { it.containsAll(listOf("aa:bb", "cc:dd")) })
         }
     }
 
@@ -2708,7 +2761,8 @@ class ConnectionViewModelTest {
 
     private class TransferPlayerRemoteGateway(
         private val statusByPlayerId: Map<String, LmsPlayerStatus>,
-        private val neverStartPlayerIds: Set<String> = emptySet()
+        private val neverStartPlayerIds: Set<String> = emptySet(),
+        private val failUnsyncPlayerIds: Set<String> = emptySet()
     ) : TestPlayerRemoteGateway() {
         val groups = mutableListOf<MutableList<String>>()
         val events = mutableListOf<String>()
@@ -2757,6 +2811,9 @@ class ConnectionViewModelTest {
 
         override suspend fun unsyncPlayer(connection: LmsServerConnection, playerId: String) {
             events += "unsync:$playerId"
+            if (playerId in failUnsyncPlayerIds) {
+                throw IllegalStateException("Could not restore player groups.")
+            }
             val group = groups.firstOrNull { playerId in it } ?: return
             group.remove(playerId)
             if (group.size < 2) groups.remove(group)

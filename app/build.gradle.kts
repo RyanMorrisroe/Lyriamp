@@ -4,6 +4,40 @@ plugins {
     alias(libs.plugins.kover)
 }
 
+private data class ReleaseVersion(
+    val versionCode: Int,
+    val versionName: String
+)
+
+private val stableReleaseTagPattern =
+    Regex("""^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$""")
+
+private fun releaseVersionFromTag(tag: String): ReleaseVersion {
+    val match = stableReleaseTagPattern.matchEntire(tag)
+        ?: throw GradleException("Release tag must use stable SemVer format vMAJOR.MINOR.PATCH.")
+    val (majorText, minorText, patchText) = match.destructured
+    val major = majorText.toIntOrNull()
+    val minor = minorText.toIntOrNull()
+    val patch = patchText.toIntOrNull()
+    if (major == null || minor == null || patch == null ||
+        major !in 0..2_098 || minor !in 0..999 || patch !in 0..999
+    ) {
+        throw GradleException("Release tag components exceed the supported Android version-code range.")
+    }
+
+    val versionCode = 1_000_000L + major * 1_000_000L + minor * 1_000L + patch
+    if (versionCode > 2_100_000_000L) {
+        throw GradleException("Release tag exceeds Android's maximum supported versionCode.")
+    }
+    return ReleaseVersion(
+        versionCode = versionCode.toInt(),
+        versionName = "$major.$minor.$patch"
+    )
+}
+
+private val releaseTag = providers.gradleProperty("releaseTag").orNull
+private val releaseVersion = releaseTag?.let(::releaseVersionFromTag)
+
 android {
     namespace = "com.ryanmorrisroe.lyriamp"
     compileSdk {
@@ -14,8 +48,8 @@ android {
         applicationId = "com.ryanmorrisroe.lyriamp"
         minSdk = 36
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = releaseVersion?.versionCode ?: 1
+        versionName = releaseVersion?.versionName ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

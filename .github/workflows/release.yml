@@ -33,17 +33,26 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Validate release tag and Android version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: >-
+          bash ./gradlew --no-daemon help
+          -PreleaseTag="$RELEASE_TAG"
+
       - name: Decode Keystore
         run: |
           echo "${{ secrets.SIGNING_KEY }}" | base64 -d > app/release.jks
 
       - name: Build Release APK
         env:
+          RELEASE_TAG: ${{ github.ref_name }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
           bash ./gradlew --no-daemon assembleRelease
+          -PreleaseTag="$RELEASE_TAG"
 
       - name: Rename APK with Version Tag
         run: |
