@@ -42,7 +42,7 @@ Lyriamp is a native Android remote controller for [Lyrion Music Server (LMS)](ht
 
 - An Android device running API 36 or later. The project compiles and targets API 37.
 - An LMS server reachable from the device at its JSON-RPC endpoint, normally `http(s)://<host>:9000/jsonrpc.js`.
-- For development: Android SDK platform 37, Android Build Tools 36.0.0, and JDK 25 for the Gradle daemon. Kotlin and Java source/target compatibility is Java 17.
+- For development: Android SDK platform 37, Android Build Tools 37.0.0, and JDK 25 for the Gradle daemon. Kotlin and Java source/target compatibility is Java 17.
 
 No LMS version compatibility matrix has been published yet. A reachable LMS server must expose the JSON-RPC methods used by the app.
 
@@ -78,6 +78,7 @@ bash ./gradlew :app:assembleDebug
 ```
 
 The debug APK is written under `app/build/outputs/apk/debug/`. Release assembly is included in CI as a packaging check; release signing is not configured in this repository.
+Tag-triggered releases accept stable `vMAJOR.MINOR.PATCH` tags. The tag supplies `versionName`, and a deterministic bounded mapping supplies Android's `versionCode`.
 
 ## Tests and Coverage
 

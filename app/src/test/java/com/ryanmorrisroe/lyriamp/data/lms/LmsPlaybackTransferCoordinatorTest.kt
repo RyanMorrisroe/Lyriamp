@@ -3,6 +3,7 @@ package com.ryanmorrisroe.lyriamp.data.lms
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,7 +33,7 @@ class LmsPlaybackTransferCoordinatorTest {
         val coordinator = LmsPlaybackTransferCoordinator(gateway)
         var commandsStarted = false
 
-        var failure: LmsProtocolException? = null
+        var failure: LmsPlaybackTransferFailure? = null
         try {
             coordinator.move(
                 connection = LmsServerConnection("lms.local"),
@@ -40,19 +41,74 @@ class LmsPlaybackTransferCoordinatorTest {
                 destinationPlayerIds = listOf("target"),
                 onCommandStarted = { commandsStarted = true }
             )
-        } catch (exception: LmsProtocolException) {
+        } catch (exception: LmsPlaybackTransferFailure) {
             failure = exception
         }
 
         assertTrue(commandsStarted)
-        assertEquals("The destination did not start the current playback.", failure?.message)
+        assertEquals("The destination did not start the current playback.", failure?.transferFailure?.message)
+        assertEquals(null, failure?.rollbackFailure)
+        assertFalse(gateway.stoppedPlayerIds.isNotEmpty())
+        assertTrue(gateway.syncGroups.isEmpty())
+    }
+
+    @Test
+    fun restoresTheOriginalSourceAndDestinationGroupsWhenPlaybackCannotBeVerified() = runTest {
+        val originalGroups = listOf(
+            LmsSyncGroup(listOf("source", "source-room")),
+            LmsSyncGroup(listOf("target", "target-room"))
+        )
+        val gateway = TransferGateway(
+            destinationMatches = false,
+            initialSyncGroups = originalGroups
+        )
+
+        var failure: LmsPlaybackTransferFailure? = null
+        try {
+            LmsPlaybackTransferCoordinator(gateway).move(
+                connection = LmsServerConnection("lms.local"),
+                sourcePlayerId = "source",
+                destinationPlayerIds = listOf("target")
+            )
+        } catch (exception: LmsPlaybackTransferFailure) {
+            failure = exception
+        }
+
+        assertNotNull(failure)
+        assertEquals(null, failure?.rollbackFailure)
+        assertEquals(originalGroups, gateway.syncGroups)
+        assertFalse(gateway.stoppedPlayerIds.isNotEmpty())
+    }
+
+    @Test
+    fun reportsWhenOriginalGroupsCannotBeRestored() = runTest {
+        val gateway = TransferGateway(
+            destinationMatches = false,
+            failRestoration = true
+        )
+
+        var failure: LmsPlaybackTransferFailure? = null
+        try {
+            LmsPlaybackTransferCoordinator(gateway).move(
+                connection = LmsServerConnection("lms.local"),
+                sourcePlayerId = "source",
+                destinationPlayerIds = listOf("target")
+            )
+        } catch (exception: LmsPlaybackTransferFailure) {
+            failure = exception
+        }
+
+        assertNotNull(failure?.rollbackFailure)
+        assertTrue(failure?.message?.contains("could not be restored") == true)
         assertFalse(gateway.stoppedPlayerIds.isNotEmpty())
     }
 
     private class TransferGateway(
-        private val destinationMatches: Boolean
+        private val destinationMatches: Boolean,
+        initialSyncGroups: List<LmsSyncGroup> = emptyList(),
+        private val failRestoration: Boolean = false
     ) : LmsPlayerRemoteGateway {
-        var syncGroups: List<LmsSyncGroup> = emptyList()
+        var syncGroups: List<LmsSyncGroup> = initialSyncGroups
             private set
         val stoppedPlayerIds = mutableListOf<String>()
         private val sourceStatus = LmsPlayerStatus(
@@ -88,13 +144,28 @@ class LmsPlaybackTransferCoordinatorTest {
             leaderPlayerId: String,
             memberPlayerId: String
         ) {
-            syncGroups = listOf(LmsSyncGroup(listOf(leaderPlayerId, memberPlayerId)))
+            val groupsToMerge = syncGroups.filter { group ->
+                leaderPlayerId in group.playerIds || memberPlayerId in group.playerIds
+            }
+            val mergedPlayerIds = buildList {
+                add(leaderPlayerId)
+                groupsToMerge.flatMap(LmsSyncGroup::playerIds).forEach(::add)
+                add(memberPlayerId)
+            }.distinct()
+            syncGroups = syncGroups.filterNot(groupsToMerge::contains) +
+                LmsSyncGroup(mergedPlayerIds)
         }
 
         override suspend fun unsyncPlayer(connection: LmsServerConnection, playerId: String) {
+            if (failRestoration) throw IllegalStateException("Could not restore player groups.")
             val group = syncGroups.firstOrNull { playerId in it.playerIds } ?: return
             val remaining = group.playerIds.filterNot { it == playerId }
-            syncGroups = if (remaining.size >= 2) listOf(LmsSyncGroup(remaining)) else emptyList()
+            syncGroups = syncGroups.filterNot { it == group } + if (remaining.size >= 2) {
+                val nextLeader = group.leaderPlayerId.takeIf(remaining::contains) ?: remaining.first()
+                listOf(LmsSyncGroup(listOf(nextLeader) + remaining.filterNot { it == nextLeader }))
+            } else {
+                emptyList()
+            }
         }
 
         override suspend fun getPlayerQueue(
