@@ -14,6 +14,7 @@ internal class FakeReceiverRepository(
     private val receiverState = MutableStateFlow(receivers)
     private val assignmentState = MutableStateFlow(assignments)
     private val ownershipState = MutableStateFlow(ownedReceiverIds)
+    private val inputSnapshotState = MutableStateFlow<Map<String, String>>(emptyMap())
 
     override fun observeReceivers(): Flow<List<ReceiverProfile>> = receiverState.asStateFlow()
 
@@ -27,6 +28,9 @@ internal class FakeReceiverRepository(
 
     override fun observeOwnedReceiverIds(): Flow<Set<String>> = ownershipState.asStateFlow()
 
+    override fun observeInputSnapshots(): Flow<Map<String, String>> =
+        inputSnapshotState.asStateFlow()
+
     override suspend fun saveReceiver(receiver: ReceiverProfile): ReceiverProfile {
         receiverState.value = (receiverState.value.filterNot { it.id == receiver.id } + receiver)
         return receiver
@@ -38,6 +42,7 @@ internal class FakeReceiverRepository(
             it.receiverId == receiverId
         }
         ownershipState.value -= receiverId
+        inputSnapshotState.value -= receiverId
     }
 
     override suspend fun assignPlayer(assignment: PlayerReceiverAssignment) {
@@ -64,10 +69,20 @@ internal class FakeReceiverRepository(
     override suspend fun clearPowerOwnership(receiverId: String) {
         ownershipState.value -= receiverId
     }
+
+    override suspend fun saveInputSnapshot(receiverId: String, inputId: String) {
+        inputSnapshotState.value = inputSnapshotState.value +
+            (receiverId to (inputSnapshotState.value[receiverId] ?: inputId))
+    }
+
+    override suspend fun clearInputSnapshot(receiverId: String) {
+        inputSnapshotState.value -= receiverId
+    }
 }
 
 internal class FakeReceiverController : ReceiverController {
     override val driverId = ONKYO_EISCP_DRIVER_ID
+    override val displayName = "Onkyo"
     override val defaultPort = 60128
     val commands = mutableListOf<String>()
     private val states = mutableMapOf<String, ReceiverPowerState>()

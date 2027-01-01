@@ -3,9 +3,9 @@ package com.ryanmorrisroe.lyriamp.feature.receiver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.ryanmorrisroe.lyriamp.data.receiver.ONKYO_EISCP_DRIVER_ID
 import com.ryanmorrisroe.lyriamp.data.receiver.PlayerReceiverAssignment
 import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverControllerRegistry
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverDriverOption
 import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
 import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffState
 import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverInput
@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 
 data class ReceiverManagementUiState(
     val receivers: List<ReceiverProfile> = emptyList(),
+    val supportedDrivers: List<ReceiverDriverOption> = emptyList(),
     val assignments: List<PlayerReceiverAssignment> = emptyList(),
     val allAssignments: List<PlayerReceiverAssignment> = emptyList(),
     val endpointKey: String? = null,
@@ -40,7 +41,9 @@ class ReceiverManagementViewModel(
     private val controllerRegistry: ReceiverControllerRegistry,
     private val handoffCoordinator: ReceiverHandoffCoordinator
 ) : ViewModel() {
-    private val mutableUiState = MutableStateFlow(ReceiverManagementUiState())
+    private val mutableUiState = MutableStateFlow(
+        ReceiverManagementUiState(supportedDrivers = controllerRegistry.supportedDrivers())
+    )
     val uiState = mutableUiState.asStateFlow()
     private var assignmentsJob: Job? = null
 
@@ -89,15 +92,21 @@ class ReceiverManagementViewModel(
         return controllerRegistry.inputSuggestions(receiver)
     }
 
-    fun probeReceiver(name: String, host: String) {
+    fun probeReceiver(driverId: String, name: String, host: String) {
         clearMessages()
         mutableUiState.update { it.copy(isBusy = true, probeResult = null) }
+        if (controllerRegistry.find(driverId) == null) {
+            mutableUiState.update {
+                it.copy(isBusy = false, errorMessage = "Choose a supported receiver type.")
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val receiver = ReceiverProfile(
                     id = "probe",
                     name = name.trim().ifBlank { "Receiver" },
-                    driverId = ONKYO_EISCP_DRIVER_ID,
+                    driverId = driverId,
                     host = host
                 )
                 val result = controllerRegistry.require(receiver.driverId).probe(receiver)
@@ -105,7 +114,8 @@ class ReceiverManagementViewModel(
                     it.copy(
                         isBusy = false,
                         probeResult = result,
-                        statusMessage = "Receiver reached. Inputs must be entered using the receiver's input code."
+                        statusMessage =
+                            "Receiver reached. Use the selected type's guidance when assigning an input."
                     )
                 }
                 AppLog.debug(AppLogTags.RECEIVER, "receiver.probe_succeeded")
@@ -124,16 +134,22 @@ class ReceiverManagementViewModel(
         }
     }
 
-    fun saveReceiver(receiverId: String?, name: String, host: String) {
+    fun saveReceiver(receiverId: String?, driverId: String, name: String, host: String) {
         clearMessages()
         mutableUiState.update { it.copy(isBusy = true) }
+        if (controllerRegistry.find(driverId) == null) {
+            mutableUiState.update {
+                it.copy(isBusy = false, errorMessage = "Choose a supported receiver type.")
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 receiverRepository.saveReceiver(
                     ReceiverProfile(
                         id = receiverId ?: UUID.randomUUID().toString(),
                         name = name.trim(),
-                        driverId = ONKYO_EISCP_DRIVER_ID,
+                        driverId = driverId,
                         host = host.trim()
                     )
                 )

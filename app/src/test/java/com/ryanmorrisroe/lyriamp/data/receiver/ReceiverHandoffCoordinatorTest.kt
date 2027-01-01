@@ -153,6 +153,147 @@ class ReceiverHandoffCoordinatorTest {
     }
 
     @Test
+    fun restoresOriginalInputWhenLeavingAnAlreadyOnReceiver() = runTest {
+        val repository = FakeReceiverRepository()
+        repository.saveReceiver(profile("amp-a"))
+        repository.assignPlayer(assignment("player-a", "amp-a", "10"))
+        val controller = FakeReceiverController(
+            initialStates = mapOf("amp-a" to ReceiverPowerState.ON),
+            initialInputs = mapOf("amp-a" to "05")
+        )
+        val store = LmsActivePlayerStore()
+        coordinator(store, repository, controller, backgroundScope)
+
+        store.select(activePlayer("player-a"))
+        runCurrent()
+        assertEquals(mapOf("amp-a" to "05"), repository.inputSnapshots)
+
+        store.select(activePlayer("player-b"))
+        runCurrent()
+
+        assertEquals(listOf("amp-a:input-10", "amp-a:input-05"), controller.commands)
+        assertEquals("05", controller.inputState["amp-a"])
+        assertTrue(repository.inputSnapshots.isEmpty())
+        assertEquals(ReceiverPowerState.ON, controller.states["amp-a"])
+    }
+
+    @Test
+    fun preservesFirstOriginalInputAcrossRepeatedActivation() = runTest {
+        val repository = FakeReceiverRepository()
+        repository.saveReceiver(profile("amp-a"))
+        repository.assignPlayer(assignment("player-a", "amp-a", "10"))
+        val controller = FakeReceiverController(
+            initialStates = mapOf("amp-a" to ReceiverPowerState.ON),
+            initialInputs = mapOf("amp-a" to "05")
+        )
+        val store = LmsActivePlayerStore()
+        val coordinator = coordinator(store, repository, controller, backgroundScope)
+
+        store.select(activePlayer("player-a"))
+        runCurrent()
+        coordinator.activateCurrentDestination()
+        runCurrent()
+        store.select(activePlayer("player-b"))
+        runCurrent()
+
+        assertEquals(listOf("amp-a:input-10", "amp-a:input-10", "amp-a:input-05"), controller.commands)
+        assertEquals("05", controller.inputState["amp-a"])
+    }
+
+    @Test
+    fun proceedsWithoutUiFailureWhenOriginalInputCannotBeRead() = runTest {
+        val repository = FakeReceiverRepository()
+        repository.saveReceiver(profile("amp-a"))
+        repository.assignPlayer(assignment("player-a", "amp-a", "10"))
+        val controller = FakeReceiverController(
+            initialStates = mapOf("amp-a" to ReceiverPowerState.ON),
+            failInputQuery = true
+        )
+        val store = LmsActivePlayerStore()
+        val coordinator = coordinator(store, repository, controller, backgroundScope)
+
+        store.select(activePlayer("player-a"))
+        runCurrent()
+
+        assertEquals(listOf("amp-a:input-10"), controller.commands)
+        assertTrue(repository.inputSnapshots.isEmpty())
+        assertEquals(null, coordinator.state.value.errorMessage)
+        assertFalse(coordinator.state.value.isBusy)
+    }
+
+    @Test
+    fun restoresOriginalInputWhenCurrentReceiverIsUnassigned() = runTest {
+        val repository = FakeReceiverRepository()
+        repository.saveReceiver(profile("amp-a"))
+        repository.assignPlayer(assignment("player-a", "amp-a", "10"))
+        val controller = FakeReceiverController(
+            initialStates = mapOf("amp-a" to ReceiverPowerState.ON),
+            initialInputs = mapOf("amp-a" to "05")
+        )
+        val store = LmsActivePlayerStore()
+        val coordinator = coordinator(store, repository, controller, backgroundScope)
+        store.select(activePlayer("player-a", ActivePlayerSelectionOrigin.RESTORE))
+        runCurrent()
+        coordinator.activateCurrentDestination()
+        runCurrent()
+
+        coordinator.unassignPlayer(ENDPOINT, "player-a")
+
+        assertEquals(listOf("amp-a:input-10", "amp-a:input-05"), controller.commands)
+        assertEquals("05", controller.inputState["amp-a"])
+        assertTrue(repository.inputSnapshots.isEmpty())
+        assertEquals(ReceiverPowerState.ON, controller.states["amp-a"])
+    }
+
+    @Test
+    fun retainsOriginalInputSnapshotIfRestorationFails() = runTest {
+        val repository = FakeReceiverRepository()
+        repository.saveReceiver(profile("amp-a"))
+        repository.assignPlayer(assignment("player-a", "amp-a", "10"))
+        val controller = FakeReceiverController(
+            initialStates = mapOf("amp-a" to ReceiverPowerState.ON),
+            initialInputs = mapOf("amp-a" to "05"),
+            failingInputIds = setOf("05")
+        )
+        val store = LmsActivePlayerStore()
+        val coordinator = coordinator(store, repository, controller, backgroundScope)
+        store.select(activePlayer("player-a"))
+        runCurrent()
+
+        store.select(activePlayer("player-b"))
+        runCurrent()
+
+        assertEquals(mapOf("amp-a" to "05"), repository.inputSnapshots)
+        assertEquals(
+            "Lyriamp could not restore the receiver's previous input.",
+            coordinator.state.value.errorMessage
+        )
+    }
+
+    @Test
+    fun refreshesPowerStateForTheRestoredDestination() = runTest {
+        val repository = FakeReceiverRepository()
+        repository.saveReceiver(profile("amp-a"))
+        repository.assignPlayer(assignment("player-a", "amp-a", "10"))
+        val controller = FakeReceiverController(
+            initialStates = mapOf("amp-a" to ReceiverPowerState.ON)
+        )
+        val store = LmsActivePlayerStore()
+        val coordinator = coordinator(store, repository, controller, backgroundScope)
+        store.select(activePlayer("player-a", ActivePlayerSelectionOrigin.RESTORE))
+        runCurrent()
+
+        coordinator.refreshCurrentDestinationPowerStates()
+        runCurrent()
+
+        assertEquals(
+            mapOf("amp-a" to ReceiverPowerState.ON),
+            coordinator.state.value.receiverPowerStates
+        )
+        assertTrue(controller.commands.isEmpty())
+    }
+
+    @Test
     fun storeQueuesEveryChangedSelectionAndIgnoresNoOpUpdates() = runTest {
         val store = LmsActivePlayerStore()
         val received = mutableListOf<String?>()
@@ -187,8 +328,10 @@ class ReceiverHandoffCoordinatorTest {
         private val receiverState = MutableStateFlow<List<ReceiverProfile>>(emptyList())
         private val assignmentState = MutableStateFlow<List<PlayerReceiverAssignment>>(emptyList())
         private val ownershipState = MutableStateFlow<Set<String>>(emptySet())
+        private val inputSnapshotState = MutableStateFlow<Map<String, String>>(emptyMap())
         val owned: Set<String> get() = ownershipState.value
         val assignments: List<PlayerReceiverAssignment> get() = assignmentState.value
+        val inputSnapshots: Map<String, String> get() = inputSnapshotState.value
 
         override fun observeReceivers(): Flow<List<ReceiverProfile>> = receiverState.asStateFlow()
 
@@ -202,6 +345,9 @@ class ReceiverHandoffCoordinatorTest {
 
         override fun observeOwnedReceiverIds(): Flow<Set<String>> = ownershipState.asStateFlow()
 
+        override fun observeInputSnapshots(): Flow<Map<String, String>> =
+            inputSnapshotState.asStateFlow()
+
         override suspend fun saveReceiver(receiver: ReceiverProfile): ReceiverProfile {
             receiverState.value = receiverState.value.filterNot { it.id == receiver.id } + receiver
             return receiver
@@ -211,6 +357,7 @@ class ReceiverHandoffCoordinatorTest {
             receiverState.value = receiverState.value.filterNot { it.id == receiverId }
             assignmentState.value = assignmentState.value.filterNot { it.receiverId == receiverId }
             ownershipState.value -= receiverId
+            inputSnapshotState.value -= receiverId
         }
 
         override suspend fun assignPlayer(assignment: PlayerReceiverAssignment) {
@@ -232,17 +379,30 @@ class ReceiverHandoffCoordinatorTest {
         override suspend fun clearPowerOwnership(receiverId: String) {
             ownershipState.value -= receiverId
         }
+
+        override suspend fun saveInputSnapshot(receiverId: String, inputId: String) {
+            inputSnapshotState.value = inputSnapshotState.value +
+                (receiverId to (inputSnapshotState.value[receiverId] ?: inputId))
+        }
+
+        override suspend fun clearInputSnapshot(receiverId: String) {
+            inputSnapshotState.value -= receiverId
+        }
     }
 
     private class FakeReceiverController(
         initialStates: Map<String, ReceiverPowerState> = emptyMap(),
-        private val failPowerOn: Boolean = false
+        private val failPowerOn: Boolean = false,
+        initialInputs: Map<String, String> = emptyMap(),
+        private val failInputQuery: Boolean = false,
+        private val failingInputIds: Set<String> = emptySet()
     ) : ReceiverController {
         override val driverId = TEST_DRIVER_ID
         override val defaultPort: Int? = null
         val states = initialStates.toMutableMap()
         val commands = mutableListOf<String>()
-        private val inputs = mutableMapOf<String, String>()
+        private val inputs = initialInputs.toMutableMap()
+        val inputState: Map<String, String> get() = inputs.toMap()
 
         override suspend fun probe(receiver: ReceiverProfile) =
             ReceiverProbeResult(powerState(receiver))
@@ -261,11 +421,16 @@ class ReceiverHandoffCoordinatorTest {
             states[receiver.id] = ReceiverPowerState.STANDBY
         }
 
-        override suspend fun selectedInput(receiver: ReceiverProfile): String? =
-            inputs[receiver.id]
+        override suspend fun selectedInput(receiver: ReceiverProfile): String? {
+            if (failInputQuery) throw ReceiverControlException("Input query failed.")
+            return inputs[receiver.id]
+        }
 
         override suspend fun selectInput(receiver: ReceiverProfile, inputId: String) {
             commands += "${receiver.id}:input-$inputId"
+            if (inputId in failingInputIds) {
+                throw ReceiverControlException("Input selection failed.")
+            }
             inputs[receiver.id] = inputId
         }
     }

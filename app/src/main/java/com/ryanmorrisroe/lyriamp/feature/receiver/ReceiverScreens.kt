@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,6 +49,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryanmorrisroe.lyriamp.data.lms.LmsPlayer
 import com.ryanmorrisroe.lyriamp.data.receiver.PlayerReceiverAssignment
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverDriverOption
 import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverProfile
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
 
@@ -189,6 +191,8 @@ fun ReceiverManagementScreen(
             title = if (currentReceiver == null) "Create receiver" else "Edit receiver",
             initialName = currentReceiver?.name.orEmpty(),
             initialHost = currentReceiver?.host.orEmpty(),
+            supportedDrivers = state.supportedDrivers,
+            initialDriverId = currentReceiver?.driverId,
             isBusy = state.isBusy,
             errorMessage = state.errorMessage,
             statusMessage = state.statusMessage,
@@ -198,8 +202,8 @@ fun ReceiverManagementScreen(
                 viewModel.clearMessages()
             },
             onProbe = viewModel::probeReceiver,
-            onSave = { name, host ->
-                viewModel.saveReceiver(currentReceiver?.id, name, host)
+            onSave = { driverId, name, host ->
+                viewModel.saveReceiver(currentReceiver?.id, driverId, name, host)
             }
         )
     }
@@ -236,15 +240,21 @@ private fun ReceiverProfileDialog(
     title: String,
     initialName: String,
     initialHost: String,
+    supportedDrivers: List<ReceiverDriverOption>,
+    initialDriverId: String?,
     isBusy: Boolean,
     errorMessage: String?,
     statusMessage: String?,
     onDismiss: () -> Unit,
-    onProbe: (String, String) -> Unit,
-    onSave: (String, String) -> Unit
+    onProbe: (String, String, String) -> Unit,
+    onSave: (String, String, String) -> Unit
 ) {
     var name by remember(title, initialName) { mutableStateOf(initialName) }
     var host by remember(title, initialHost) { mutableStateOf(initialHost) }
+    var driverId by remember(title, initialDriverId, supportedDrivers) {
+        mutableStateOf(initialDriverId ?: supportedDrivers.firstOrNull()?.id.orEmpty())
+    }
+    val selectedDriver = supportedDrivers.firstOrNull { it.id == driverId }
     val context = LocalContext.current
     val permissionRequired = Build.VERSION.SDK_INT >= 37
     var hasLocalNetworkPermission by remember {
@@ -255,21 +265,21 @@ private fun ReceiverProfileDialog(
         )
     }
     var showPermissionRationale by remember { mutableStateOf(false) }
-    var pendingProbe by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingProbe by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasLocalNetworkPermission = granted
         val request = pendingProbe
         pendingProbe = null
-        if (granted && request != null) onProbe(request.first, request.second)
+        if (granted && request != null) onProbe(request.first, request.second, request.third)
     }
 
     fun requestProbe() {
         if (hasLocalNetworkPermission) {
-            onProbe(name, host)
+            onProbe(driverId, name, host)
         } else {
-            pendingProbe = name to host
+            pendingProbe = Triple(driverId, name, host)
             showPermissionRationale = true
         }
     }
@@ -279,6 +289,19 @@ private fun ReceiverProfileDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Receiver type", style = MaterialTheme.typography.labelMedium)
+                DropdownChoice(
+                    label = selectedDriver?.displayName
+                        ?: if (driverId.isBlank()) "Choose receiver type" else "Unsupported receiver type",
+                    choices = supportedDrivers.map { it.id to it.displayName },
+                    selectedId = driverId,
+                    enabled = !isBusy,
+                    modifier = Modifier.testTag("receiver-type-dropdown"),
+                    onSelect = { driverId = it }
+                )
+                selectedDriver?.setupGuidance
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -294,15 +317,15 @@ private fun ReceiverProfileDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     enabled = !isBusy
                 )
-                Text(
-                    "Onkyo eISCP · port 60128 · Main zone. Enable Network Standby to wake from standby.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    "Probe confirms reachability, but does not retrieve a model-specific input list. Common Onkyo code suggestions and manual entry are available when assigning a player.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                selectedDriver?.inputGuidance
+                    ?.takeIf(String::isNotBlank)
+                    ?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 statusMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -310,7 +333,7 @@ private fun ReceiverProfileDialog(
         confirmButton = {
             TextButton(
                 enabled = !isBusy,
-                onClick = { onSave(name, host) }
+                onClick = { onSave(driverId, name, host) }
             ) { Text("Save receiver") }
         },
         dismissButton = {
@@ -568,14 +591,16 @@ private fun DropdownChoice(
     choices: List<Pair<String, String>>,
     selectedId: String?,
     disabledIds: Set<String> = emptySet(),
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onSelect: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column {
         OutlinedButton(
             onClick = { expanded = true },
-            enabled = choices.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth()
+            enabled = enabled && choices.isNotEmpty(),
+            modifier = modifier.fillMaxWidth()
         ) { Text(label) }
         DropdownMenu(
             expanded = expanded,

@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,13 +79,14 @@ import com.ryanmorrisroe.lyriamp.data.lms.LmsRepeatMode
 import com.ryanmorrisroe.lyriamp.data.lms.LmsServerConnection
 import com.ryanmorrisroe.lyriamp.data.lms.LmsShuffleMode
 import com.ryanmorrisroe.lyriamp.data.lms.JourneyCoordinator
+import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverPowerState
 import com.ryanmorrisroe.lyriamp.data.receiver.ReceiverHandoffCoordinator
 import com.ryanmorrisroe.lyriamp.feature.connection.ConnectionViewModel
 import com.ryanmorrisroe.lyriamp.feature.journey.JourneyNowPlayingCard
 import com.ryanmorrisroe.lyriamp.feature.receiver.ReceiverManagementViewModel
 import com.ryanmorrisroe.lyriamp.ui.artwork.LmsArtworkImage
 import com.ryanmorrisroe.lyriamp.ui.glyph.BackArrowIcon
-import com.ryanmorrisroe.lyriamp.ui.glyph.PowerGlyphIcon
+import com.ryanmorrisroe.lyriamp.ui.glyph.ReceiverGlyphIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -155,6 +157,31 @@ fun NowPlayingScreen(
     val hasAssignedReceiver = receiverState?.assignments?.any {
         it.playerId in connectionState.selectedPlayerIds
     } == true
+    val assignedReceiverIds = receiverState?.assignments
+        ?.filter { it.playerId in connectionState.selectedPlayerIds }
+        ?.map { it.receiverId }
+        .orEmpty()
+        .distinct()
+    val selectedReceiverPowerStates = assignedReceiverIds.mapNotNull { receiverId ->
+        receiverHandoffState?.receiverPowerStates?.get(receiverId)
+    }
+    val receiverPowerStatus = when {
+        assignedReceiverIds.isEmpty() ||
+            selectedReceiverPowerStates.size != assignedReceiverIds.size -> null
+        selectedReceiverPowerStates.all { it == ReceiverPowerState.ON } ->
+            ReceiverPowerState.ON
+        selectedReceiverPowerStates.all { it == ReceiverPowerState.STANDBY } ->
+            ReceiverPowerState.STANDBY
+        else -> null
+    }
+    val receiverPowerStatusDescription = when {
+        receiverPowerStatus == ReceiverPowerState.ON -> "On"
+        receiverPowerStatus == ReceiverPowerState.STANDBY -> "Standby"
+        assignedReceiverIds.isNotEmpty() &&
+            selectedReceiverPowerStates.size == assignedReceiverIds.size ->
+            "Mixed receiver power states"
+        else -> "Power state unknown"
+    }
     val currentDestinationLabel = if (selectedPlayerCount > 1) {
         "$selectedPlayerCount players"
     } else {
@@ -171,6 +198,11 @@ fun NowPlayingScreen(
     }
     val scrollState = rememberScrollState()
     val receiverSnackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(connectionState.selectedPlayerIds, hasAssignedReceiver) {
+        if (hasAssignedReceiver) {
+            receiverHandoffCoordinator?.refreshCurrentDestinationPowerStates()
+        }
+    }
     LaunchedEffect(receiverHandoffState?.revision) {
         receiverHandoffState?.let { state ->
             if (!state.isBusy) {
@@ -239,10 +271,17 @@ fun NowPlayingScreen(
                                     modifier = Modifier.semantics {
                                         contentDescription =
                                             "Power on receiver and select the assigned input"
+                                        stateDescription = receiverPowerStatusDescription
                                     }
                                 ) {
-                                    PowerGlyphIcon(
-                                        MaterialTheme.colorScheme.onSurface,
+                                    ReceiverGlyphIcon(
+                                        color = when (receiverPowerStatus) {
+                                            ReceiverPowerState.ON ->
+                                                MaterialTheme.colorScheme.primary
+                                            ReceiverPowerState.STANDBY ->
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            null -> MaterialTheme.colorScheme.onSurface
+                                        },
                                         Modifier.size(22.dp)
                                     )
                                 }

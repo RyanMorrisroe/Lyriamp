@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -138,11 +140,19 @@ class NowPlayingScreenTest {
             val receiverAction = compose.onNodeWithContentDescription(
                 "Power on receiver and select the assigned input"
             )
+            compose.waitUntil(5_000) {
+                handoffCoordinator.state.value.receiverPowerStates["receiver-a"] ==
+                    com.ryanmorrisroe.lyriamp.data.receiver.ReceiverPowerState.STANDBY
+            }
             receiverAction.assertIsDisplayed()
+            receiverAction.assert(hasStateDescription("Standby"))
             receiverAction.performClick()
             compose.waitUntil(5_000) {
-                controller.commands.contains("receiver-a:input-10")
+                controller.commands.contains("receiver-a:input-10") &&
+                    handoffCoordinator.state.value.receiverPowerStates["receiver-a"] ==
+                    com.ryanmorrisroe.lyriamp.data.receiver.ReceiverPowerState.ON
             }
+            receiverAction.assert(hasStateDescription("On"))
             compose.runOnIdle {
                 assertEquals(
                     listOf("receiver-a:power-on", "receiver-a:input-10"),

@@ -52,8 +52,18 @@ data class ReceiverProbeResult(
     val selectedInputId: String? = null
 )
 
+data class ReceiverDriverOption(
+    val id: String,
+    val displayName: String,
+    val setupGuidance: String = "",
+    val inputGuidance: String = ""
+)
+
 interface ReceiverController {
     val driverId: String
+    val displayName: String get() = driverId
+    val setupGuidance: String get() = ""
+    val inputGuidance: String get() = ""
     val defaultPort: Int?
 
     suspend fun probe(receiver: ReceiverProfile): ReceiverProbeResult
@@ -75,6 +85,9 @@ class ReceiverControllerRegistry(controllers: List<ReceiverController>) {
         require(controllersById.keys.all(String::isNotBlank)) {
             "Receiver driver IDs cannot be blank."
         }
+        require(controllersById.values.all { it.displayName.isNotBlank() }) {
+            "Receiver driver display names cannot be blank."
+        }
     }
 
     fun find(driverId: String): ReceiverController? = controllersById[driverId]
@@ -83,6 +96,18 @@ class ReceiverControllerRegistry(controllers: List<ReceiverController>) {
         find(driverId) ?: throw UnsupportedReceiverDriverException()
 
     fun supportedDriverIds(): Set<String> = controllersById.keys
+
+    fun supportedDrivers(): List<ReceiverDriverOption> =
+        controllersById.values
+            .map { controller ->
+                ReceiverDriverOption(
+                    id = controller.driverId,
+                    displayName = controller.displayName,
+                    setupGuidance = controller.setupGuidance,
+                    inputGuidance = controller.inputGuidance
+                )
+            }
+            .sortedBy(ReceiverDriverOption::displayName)
 
     fun inputSuggestions(receiver: ReceiverProfile): List<ReceiverInput> =
         find(receiver.driverId)?.inputSuggestions(receiver).orEmpty()

@@ -23,6 +23,12 @@ class OnkyoEiscpController(
     private val transport: EiscpTransport = SocketEiscpTransport()
 ) : ReceiverController {
     override val driverId: String = ONKYO_EISCP_DRIVER_ID
+    override val displayName: String = "Onkyo"
+    override val setupGuidance: String =
+        "eISCP · port 60128 · Main zone. Enable Network Standby to wake from standby."
+    override val inputGuidance: String =
+        "Probe confirms reachability, but does not retrieve a model-specific input list. " +
+            "Common Onkyo code suggestions and manual entry are available when assigning a player."
     override val defaultPort: Int = DEFAULT_PORT
 
     private val endpointLocks = ConcurrentHashMap<String, Mutex>()

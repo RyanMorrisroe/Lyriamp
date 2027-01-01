@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,7 +29,8 @@ data class ReceiverHandoffState(
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
-    val revision: Long = 0
+    val revision: Long = 0,
+    val receiverPowerStates: Map<String, ReceiverPowerState> = emptyMap()
 )
 
 class ReceiverHandoffCoordinator(
@@ -79,20 +81,72 @@ class ReceiverHandoffCoordinator(
         }
     }
 
+    fun refreshCurrentDestinationPowerStates() {
+        val expectedSelection = activePlayerStore.activePlayer.value ?: return
+        scope.launch {
+            operationMutex.withLock {
+                try {
+                    val assignments = assignmentsFor(expectedSelection)
+                    val receivers = receiverRepository.observeReceivers()
+                        .first()
+                        .associateBy(ReceiverProfile::id)
+                    assignments.distinctBy(PlayerReceiverAssignment::receiverId).forEach {
+                        assignment ->
+                        if (!isCurrentSelection(expectedSelection)) return@forEach
+                        val receiver = receivers[assignment.receiverId]
+                        if (receiver == null) {
+                            updatePowerState(assignment.receiverId, null)
+                            logFailure(
+                                "receiver.profile_missing",
+                                ReceiverConfigurationException()
+                            )
+                            return@forEach
+                        }
+                        try {
+                            val state = controllerRegistry.require(receiver.driverId)
+                                .powerState(receiver)
+                            updatePowerState(receiver.id, state)
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            updatePowerState(receiver.id, null)
+                            logFailure("receiver.power_status_refresh_failed", exception)
+                        }
+                    }
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    logFailure("receiver.power_status_refresh_failed", exception)
+                }
+            }
+        }
+    }
+
     suspend fun removeReceiver(receiverId: String) {
         operationMutex.withLock {
             beginOperation()
             try {
-                if (receiverRepository.observeOwnedReceiverIds().first().contains(receiverId)) {
-                    val receiver = receiverRepository.observeReceivers().first()
-                        .firstOrNull { it.id == receiverId }
-                    if (receiver != null) {
-                        val controller = controllerRegistry.require(receiver.driverId)
-                        if (controller.powerState(receiver) != ReceiverPowerState.STANDBY) {
-                            controller.powerOff(receiver)
-                            awaitPowerState(controller, receiver, ReceiverPowerState.STANDBY)
-                        }
+                val receiver = receiverRepository.observeReceivers().first()
+                    .firstOrNull { it.id == receiverId }
+                val previousInput = receiverRepository.observeInputSnapshots()
+                    .first()[receiverId]
+                if (receiver != null && previousInput != null &&
+                    !restoreSavedInput(receiver, previousInput)
+                ) {
+                    setError(RESTORE_INPUT_FAILURE_MESSAGE)
+                    return@withLock
+                }
+                if (receiverRepository.observeOwnedReceiverIds().first().contains(receiverId) &&
+                    receiver != null
+                ) {
+                    val controller = controllerRegistry.require(receiver.driverId)
+                    val powerState = controller.powerState(receiver)
+                    updatePowerState(receiver.id, powerState)
+                    if (powerState != ReceiverPowerState.STANDBY) {
+                        controller.powerOff(receiver)
+                        awaitPowerState(controller, receiver, ReceiverPowerState.STANDBY)
                     }
+                    updatePowerState(receiver.id, ReceiverPowerState.STANDBY)
                     receiverRepository.clearPowerOwnership(receiverId)
                 }
                 receiverRepository.removeReceiver(receiverId)
@@ -129,18 +183,27 @@ class ReceiverHandoffCoordinator(
             val newAssignments = transition.current?.let { assignmentsFor(it) }.orEmpty()
             val failures = prepareReceivers(newAssignments, transition.current)
             val targetReceiverIds = newAssignments.map(PlayerReceiverAssignment::receiverId).toSet()
+            val ownedReceiverIds = receiverRepository.observeOwnedReceiverIds().first()
+            val snapshotReceiverIds = receiverRepository.observeInputSnapshots().first().keys
             val departedReceiverIds =
-                receiverRepository.observeOwnedReceiverIds().first() - targetReceiverIds
-            val shutdownFailures = powerDownOwnedReceivers(
+                (ownedReceiverIds + snapshotReceiverIds) - targetReceiverIds
+            val restoreFailures = restorePreviousInputs(
                 departedReceiverIds,
                 transition.current
             )
-            val totalFailures = failures + shutdownFailures
+            val shutdownFailures = powerDownOwnedReceivers(
+                departedReceiverIds - restoreFailures,
+                transition.current
+            )
+            val totalFailures = failures + restoreFailures.size + shutdownFailures
             finishOperation(
                 failures = totalFailures,
                 successMessage = null,
                 failureMessage = when {
-                    shutdownFailures > 0 && failures == 0 -> SHUTDOWN_FAILURE_MESSAGE
+                    restoreFailures.isNotEmpty() && failures == 0 && shutdownFailures == 0 ->
+                        RESTORE_INPUT_FAILURE_MESSAGE
+                    shutdownFailures > 0 && failures == 0 && restoreFailures.isEmpty() ->
+                        SHUTDOWN_FAILURE_MESSAGE
                     else -> PREPARE_FAILURE_MESSAGE
                 }
             )
@@ -165,14 +228,28 @@ class ReceiverHandoffCoordinator(
                 ?.toSet()
                 .orEmpty()
             val ownedReceiverIds = receiverRepository.observeOwnedReceiverIds().first()
-            val failures = powerDownOwnedReceivers(
-                ownedReceiverIds - selectedReceiverIds,
+            val snapshotReceiverIds = receiverRepository.observeInputSnapshots().first().keys
+            val departedReceiverIds = (ownedReceiverIds + snapshotReceiverIds) -
+                selectedReceiverIds
+            val restoreFailures = restorePreviousInputs(
+                departedReceiverIds,
                 current
             )
+            val shutdownFailures = powerDownOwnedReceivers(
+                departedReceiverIds - restoreFailures,
+                current
+            )
+            val failures = restoreFailures.size + shutdownFailures
             finishOperation(
                 failures = failures,
                 successMessage = null,
-                failureMessage = SHUTDOWN_FAILURE_MESSAGE
+                failureMessage = when {
+                    restoreFailures.isNotEmpty() && shutdownFailures == 0 ->
+                        RESTORE_INPUT_FAILURE_MESSAGE
+                    shutdownFailures > 0 && restoreFailures.isEmpty() ->
+                        SHUTDOWN_FAILURE_MESSAGE
+                    else -> PREPARE_FAILURE_MESSAGE
+                }
             )
         } catch (exception: CancellationException) {
             throw exception
@@ -200,12 +277,19 @@ class ReceiverHandoffCoordinator(
             try {
                 val controller = controllerRegistry.require(receiver.driverId)
                 AppLog.debug(AppLogTags.RECEIVER, "receiver.power_state_query")
-                if (controller.powerState(receiver) == ReceiverPowerState.STANDBY) {
+                val powerState = controller.powerState(receiver)
+                updatePowerState(receiver.id, powerState)
+                if (powerState == ReceiverPowerState.STANDBY) {
                     AppLog.debug(AppLogTags.RECEIVER, "receiver.power_on_requested")
                     controller.powerOn(receiver)
                     awaitPowerState(controller, receiver, ReceiverPowerState.ON)
                     receiverRepository.markPoweredOnByLyriamp(receiver.id)
+                    updatePowerState(receiver.id, ReceiverPowerState.ON)
                     AppLog.debug(AppLogTags.RECEIVER, "receiver.power_on_confirmed")
+                } else if (
+                    !receiverRepository.observeOwnedReceiverIds().first().contains(receiver.id)
+                ) {
+                    capturePreviousInput(receiver, controller, assignment.input.id)
                 }
                 if (!isCurrentSelection(expectedSelection)) return@forEach
                 AppLog.debug(AppLogTags.RECEIVER, "receiver.input_selection_requested")
@@ -214,11 +298,83 @@ class ReceiverHandoffCoordinator(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
+                updatePowerState(receiver.id, null)
                 failures++
                 logFailure("receiver.prepare_failed", exception)
             }
         }
         return failures
+    }
+
+    private suspend fun capturePreviousInput(
+        receiver: ReceiverProfile,
+        controller: ReceiverController,
+        assignedInputId: String
+    ) {
+        if (receiver.id in receiverRepository.observeInputSnapshots().first()) return
+        try {
+            val previousInput = controller.selectedInput(receiver)
+                ?.takeIf(String::isNotBlank)
+            if (previousInput == null) {
+                AppLog.warning(AppLogTags.RECEIVER, "receiver.input_snapshot_unavailable")
+            } else if (previousInput != assignedInputId) {
+                receiverRepository.saveInputSnapshot(receiver.id, previousInput)
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            AppLog.warning(
+                AppLogTags.RECEIVER,
+                "receiver.input_snapshot_unavailable",
+                exception
+            )
+        }
+    }
+
+    private suspend fun restorePreviousInputs(
+        receiverIds: Set<String>,
+        expectedSelection: LmsActivePlayer?
+    ): Set<String> {
+        if (receiverIds.isEmpty()) return emptySet()
+        val inputSnapshots = receiverRepository.observeInputSnapshots().first()
+        val receivers = receiverRepository.observeReceivers().first()
+            .associateBy(ReceiverProfile::id)
+        val failedReceiverIds = mutableSetOf<String>()
+        receiverIds.forEach { receiverId ->
+            if (!isCurrentSelection(expectedSelection) ||
+                isReceiverInCurrentSelection(receiverId)
+            ) {
+                return@forEach
+            }
+            val previousInput = inputSnapshots[receiverId] ?: return@forEach
+            val receiver = receivers[receiverId]
+            if (receiver == null) {
+                failedReceiverIds += receiverId
+                logFailure("receiver.profile_missing", ReceiverConfigurationException())
+                return@forEach
+            }
+            if (!restoreSavedInput(receiver, previousInput)) {
+                failedReceiverIds += receiverId
+            }
+        }
+        return failedReceiverIds
+    }
+
+    private suspend fun restoreSavedInput(
+        receiver: ReceiverProfile,
+        inputId: String
+    ): Boolean {
+        return try {
+            controllerRegistry.require(receiver.driverId).selectInput(receiver, inputId)
+            receiverRepository.clearInputSnapshot(receiver.id)
+            AppLog.debug(AppLogTags.RECEIVER, "receiver.previous_input_restored")
+            true
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            logFailure("receiver.previous_input_restore_failed", exception)
+            false
+        }
     }
 
     private suspend fun powerDownOwnedReceivers(
@@ -234,16 +390,20 @@ class ReceiverHandoffCoordinator(
             val receiver = receivers[receiverId] ?: return@forEach
             try {
                 val controller = controllerRegistry.require(receiver.driverId)
-                if (controller.powerState(receiver) != ReceiverPowerState.STANDBY) {
+                val powerState = controller.powerState(receiver)
+                updatePowerState(receiver.id, powerState)
+                if (powerState != ReceiverPowerState.STANDBY) {
                     AppLog.debug(AppLogTags.RECEIVER, "receiver.owned_standby_requested")
                     controller.powerOff(receiver)
                     awaitPowerState(controller, receiver, ReceiverPowerState.STANDBY)
                 }
                 receiverRepository.clearPowerOwnership(receiverId)
+                updatePowerState(receiver.id, ReceiverPowerState.STANDBY)
                 AppLog.debug(AppLogTags.RECEIVER, "receiver.owned_standby_completed")
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
+                updatePowerState(receiver.id, null)
                 failures++
                 logFailure("receiver.owned_standby_failed", exception)
             }
@@ -285,11 +445,25 @@ class ReceiverHandoffCoordinator(
     private fun isCurrentSelection(expectedSelection: LmsActivePlayer?): Boolean =
         activePlayerStore.activePlayer.value == expectedSelection
 
+    private fun updatePowerState(receiverId: String, powerState: ReceiverPowerState?) {
+        mutableState.update { current ->
+            current.copy(
+                receiverPowerStates = if (powerState == null) {
+                    current.receiverPowerStates - receiverId
+                } else {
+                    current.receiverPowerStates + (receiverId to powerState)
+                }
+            )
+        }
+    }
+
     private fun beginOperation() {
-        mutableState.value = ReceiverHandoffState(
+        mutableState.update { current -> current.copy(
             isBusy = true,
-            revision = mutableState.value.revision + 1
-        )
+            statusMessage = null,
+            errorMessage = null,
+            revision = current.revision + 1
+        ) }
         AppLog.debug(AppLogTags.RECEIVER, "receiver.handoff_started")
     }
 
@@ -298,18 +472,22 @@ class ReceiverHandoffCoordinator(
         successMessage: String?,
         failureMessage: String
     ) {
-        mutableState.value = ReceiverHandoffState(
+        mutableState.update { current -> current.copy(
+            isBusy = false,
             statusMessage = if (failures == 0) successMessage else null,
             errorMessage = if (failures > 0) failureMessage else null,
-            revision = mutableState.value.revision + 1
-        )
+            revision = current.revision + 1
+        ) }
     }
 
     private fun setError(message: String) {
-        mutableState.value = ReceiverHandoffState(
-            errorMessage = message,
-            revision = mutableState.value.revision + 1
-        )
+        mutableState.update { current ->
+            current.copy(
+                isBusy = false,
+                errorMessage = message,
+                revision = current.revision + 1
+            )
+        }
     }
 
     private fun logFailure(event: String, exception: Exception) {
@@ -323,6 +501,8 @@ class ReceiverHandoffCoordinator(
             "Could not prepare a receiver. Check its address, network connection, and Network Standby."
         const val SHUTDOWN_FAILURE_MESSAGE =
             "Lyriamp could not turn off a receiver it powered on; it may remain on."
+        const val RESTORE_INPUT_FAILURE_MESSAGE =
+            "Lyriamp could not restore the receiver's previous input."
     }
 }
 

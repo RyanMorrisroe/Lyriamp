@@ -3,6 +3,7 @@ package com.ryanmorrisroe.lyriamp.feature.receiver
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -51,15 +52,21 @@ class ReceiverScreensTest {
                 }
             }
             compose.onNodeWithText("+ Create receiver").performClick()
+            compose.onNodeWithText("Receiver type").assertExists()
+            compose.onNodeWithTag("receiver-type-dropdown").assertTextContains("Onkyo")
             compose.onNodeWithText("Receiver name").performTextInput("Living Room")
             compose.onNodeWithText("Receiver IP address").performTextInput("192.0.2.10")
             compose.onNodeWithText("Probe").performClick()
             compose.waitUntil(5_000) { fixture.viewModel.uiState.value.probeResult != null }
-            compose.onNodeWithText("Receiver reached. Inputs must be entered using the receiver's input code.")
+            compose.onNodeWithText(
+                "Receiver reached. Use the selected type's guidance when assigning an input."
+            )
                 .assertTextContains("Receiver reached", substring = true)
             compose.onNodeWithText("Save receiver").performClick()
             compose.waitUntil(5_000) {
-                fixture.viewModel.uiState.value.receivers.any { it.name == "Living Room" }
+                fixture.viewModel.uiState.value.receivers.any {
+                    it.name == "Living Room" && it.driverId == controller.driverId
+                }
             }
 
             compose.onNodeWithText("Edit").performClick()

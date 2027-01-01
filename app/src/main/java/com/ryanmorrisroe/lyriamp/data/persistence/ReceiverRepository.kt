@@ -33,12 +33,15 @@ interface ReceiverRepository {
     fun observeAllAssignments(): Flow<List<PlayerReceiverAssignment>>
     fun observeAssignments(endpointKey: String): Flow<List<PlayerReceiverAssignment>>
     fun observeOwnedReceiverIds(): Flow<Set<String>>
+    fun observeInputSnapshots(): Flow<Map<String, String>>
     suspend fun saveReceiver(receiver: ReceiverProfile): ReceiverProfile
     suspend fun removeReceiver(receiverId: String)
     suspend fun assignPlayer(assignment: PlayerReceiverAssignment)
     suspend fun unassignPlayer(endpointKey: String, playerId: String)
     suspend fun markPoweredOnByLyriamp(receiverId: String)
     suspend fun clearPowerOwnership(receiverId: String)
+    suspend fun saveInputSnapshot(receiverId: String, inputId: String)
+    suspend fun clearInputSnapshot(receiverId: String)
 }
 
 class DataStoreReceiverRepository(
@@ -61,6 +64,9 @@ class DataStoreReceiverRepository(
 
     override fun observeOwnedReceiverIds(): Flow<Set<String>> =
         dataStore.data.map { decode(it[RECEIVER_DATA]).ownedReceiverIds }
+
+    override fun observeInputSnapshots(): Flow<Map<String, String>> =
+        dataStore.data.map { decode(it[RECEIVER_DATA]).inputSnapshots }
 
     override suspend fun saveReceiver(receiver: ReceiverProfile): ReceiverProfile {
         val normalized = receiver.copy(
@@ -94,7 +100,8 @@ class DataStoreReceiverRepository(
                 current.copy(
                     receivers = current.receivers.filterNot { it.id == receiverId },
                     assignments = current.assignments.filterNot { it.receiverId == receiverId },
-                    ownedReceiverIds = current.ownedReceiverIds - receiverId
+                    ownedReceiverIds = current.ownedReceiverIds - receiverId,
+                    inputSnapshots = current.inputSnapshots - receiverId
                 )
             ).toString()
         }
@@ -163,6 +170,33 @@ class DataStoreReceiverRepository(
         }
     }
 
+    override suspend fun saveInputSnapshot(receiverId: String, inputId: String) {
+        require(receiverId.isNotBlank()) { "Receiver ID cannot be blank." }
+        require(inputId.isNotBlank()) { "Receiver input identifier cannot be blank." }
+        dataStore.edit { preferences ->
+            val current = decode(preferences[RECEIVER_DATA])
+            require(current.receivers.any { it.id == receiverId }) {
+                "The receiver is no longer saved."
+            }
+            preferences[RECEIVER_DATA] = encode(
+                current.copy(
+                    inputSnapshots = current.inputSnapshots +
+                        (receiverId to (current.inputSnapshots[receiverId] ?: inputId))
+                )
+            ).toString()
+        }
+    }
+
+    override suspend fun clearInputSnapshot(receiverId: String) {
+        require(receiverId.isNotBlank()) { "Receiver ID cannot be blank." }
+        dataStore.edit { preferences ->
+            val current = decode(preferences[RECEIVER_DATA])
+            preferences[RECEIVER_DATA] = encode(
+                current.copy(inputSnapshots = current.inputSnapshots - receiverId)
+            ).toString()
+        }
+    }
+
     private fun decode(serialized: String?): ReceiverRepositorySnapshot {
         if (serialized == null) return ReceiverRepositorySnapshot()
         val root = try {
@@ -174,7 +208,9 @@ class DataStoreReceiverRepository(
         }
         val version = root["version"]?.jsonPrimitive?.intOrNull
             ?: throw IllegalStateException("Saved receiver data has no version.")
-        require(version == DATA_VERSION) { "Saved receiver data version is unsupported." }
+        require(version in MIN_SUPPORTED_DATA_VERSION..DATA_VERSION) {
+            "Saved receiver data version is unsupported."
+        }
         val receivers = root["receivers"]?.jsonArray?.map(::decodeReceiver).orEmpty()
         val assignments = root["assignments"]?.jsonArray?.map(::decodeAssignment).orEmpty()
         val ownedReceiverIds = root["ownedReceiverIds"]?.jsonArray
@@ -184,6 +220,11 @@ class DataStoreReceiverRepository(
             }
             ?.toSet()
             .orEmpty()
+        val inputSnapshots = root["inputSnapshots"]?.jsonObject?.mapValues { (_, value) ->
+            value.jsonPrimitive.contentOrNull
+                ?.takeIf(String::isNotBlank)
+                ?: throw IllegalStateException("Saved receiver input snapshot is invalid.")
+        }.orEmpty()
         require(receivers.map(ReceiverProfile::id).distinct().size == receivers.size) {
             "Saved receiver IDs must be unique."
         }
@@ -200,7 +241,15 @@ class DataStoreReceiverRepository(
         require(ownedReceiverIds.all { id -> receivers.any { it.id == id } }) {
             "Saved receiver ownership references an unknown receiver."
         }
-        return ReceiverRepositorySnapshot(receivers, assignments, ownedReceiverIds)
+        require(inputSnapshots.keys.all { id -> receivers.any { it.id == id } }) {
+            "Saved receiver input snapshot references an unknown receiver."
+        }
+        return ReceiverRepositorySnapshot(
+            receivers = receivers,
+            assignments = assignments,
+            ownedReceiverIds = ownedReceiverIds,
+            inputSnapshots = inputSnapshots
+        )
     }
 
     private fun decodeReceiver(element: kotlinx.serialization.json.JsonElement): ReceiverProfile {
@@ -263,6 +312,11 @@ class DataStoreReceiverRepository(
         put("ownedReceiverIds", buildJsonArray {
             snapshot.ownedReceiverIds.sorted().forEach { add(JsonPrimitive(it)) }
         })
+        put("inputSnapshots", buildJsonObject {
+            snapshot.inputSnapshots.toSortedMap().forEach { (receiverId, inputId) ->
+                put(receiverId, inputId)
+            }
+        })
     }
 
     private fun normalizeReceiverHost(host: String): String {
@@ -278,11 +332,13 @@ class DataStoreReceiverRepository(
     private data class ReceiverRepositorySnapshot(
         val receivers: List<ReceiverProfile> = emptyList(),
         val assignments: List<PlayerReceiverAssignment> = emptyList(),
-        val ownedReceiverIds: Set<String> = emptySet()
+        val ownedReceiverIds: Set<String> = emptySet(),
+        val inputSnapshots: Map<String, String> = emptyMap()
     )
 
     private companion object {
         val RECEIVER_DATA = stringPreferencesKey("receiver_repository_v1")
-        const val DATA_VERSION = 1
+        const val MIN_SUPPORTED_DATA_VERSION = 1
+        const val DATA_VERSION = 2
     }
 }

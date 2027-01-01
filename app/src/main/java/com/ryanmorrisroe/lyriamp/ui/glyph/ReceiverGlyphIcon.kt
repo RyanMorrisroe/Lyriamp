@@ -2,6 +2,7 @@ package com.ryanmorrisroe.lyriamp.ui.glyph
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -13,32 +14,32 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 fun ReceiverGlyphIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val unit = size.minDimension / 24f
-        drawRect(
+        drawRoundRect(
             color = color,
-            topLeft = Offset(3f * unit, 5f * unit),
-            size = Size(18f * unit, 14f * unit),
+            topLeft = Offset(1.5f * unit, 7f * unit),
+            size = Size(21f * unit, 10f * unit),
+            cornerRadius = CornerRadius(1.5f * unit, 1.5f * unit),
             style = Stroke(width = 1.8f * unit)
         )
-        drawLine(
-            color,
-            Offset(6f * unit, 9f * unit),
-            Offset(12f * unit, 9f * unit),
-            strokeWidth = 1.8f * unit,
-            cap = StrokeCap.Round
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(4f * unit, 10f * unit),
+            size = Size(8f * unit, 4f * unit),
+            cornerRadius = CornerRadius(0.5f * unit, 0.5f * unit),
+            style = Stroke(width = 1.3f * unit)
         )
         drawCircle(
-            color,
-            radius = 2f * unit,
-            center = Offset(17f * unit, 10f * unit),
+            color = color,
+            radius = 2.2f * unit,
+            center = Offset(18.5f * unit, 12f * unit),
             style = Stroke(width = 1.5f * unit)
         )
-        drawCircle(color, radius = 1f * unit, center = Offset(17f * unit, 15f * unit))
-        drawLine(
-            color,
-            Offset(7f * unit, 21f * unit),
-            Offset(17f * unit, 21f * unit),
-            strokeWidth = 1.8f * unit,
-            cap = StrokeCap.Round
+        drawCircle(
+            color = color,
+            radius = 0.6f * unit,
+            center = Offset(18.5f * unit, 12f * unit)
         )
+        drawCircle(color, radius = 0.65f * unit, center = Offset(14f * unit, 12f * unit))
+        drawCircle(color, radius = 0.65f * unit, center = Offset(15.8f * unit, 12f * unit))
     }
 }
